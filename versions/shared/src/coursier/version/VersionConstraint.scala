@@ -2,6 +2,15 @@ package coursier.version
 
 import scala.annotation.tailrec
 
+/**
+ * A version constraint, like `1.2`, `[1.0,2.0)` or `latest.release`
+ *
+ * Constraints are equal, and share their hash code, when their string representations
+ * ([[asString]]) are, whatever their content. That keeps parsed constraints lazy, but means
+ * that constraints built in code with a string representation that doesn't match their content
+ * (with [[VersionConstraint.Eager]] methods like `withLatest`, for instance) are equal to
+ * constraints with the same string but a different content.
+ */
 sealed abstract class VersionConstraint extends Product with Serializable with Ordered[VersionConstraint] {
   def asString: String
   def interval: VersionInterval
@@ -13,6 +22,13 @@ sealed abstract class VersionConstraint extends Product with Serializable with O
 
   def latest: Option[Latest]
 
+  /**
+   * A string representation of this constraint, generated from its content
+   *
+   * Constraints combining an interval, a preferred version, or a latest value, like those
+   * [[VersionConstraint.merge]] can return, are rendered like `[1.2,1.4)&1.3` or
+   * `1.3;latest.release`. These are meant to be displayed only: they can't be parsed back.
+   */
   def generateString: String =
     VersionConstraint.generateString(interval, preferred, latest)
 
