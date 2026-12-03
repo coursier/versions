@@ -192,7 +192,7 @@ object VersionCompatibility {
     def minimumCompatibleVersion(version: String): String = {
       val v = Version(version)
       val toCompare = significativePartLength(v)
-      val candidateOpt = Some(v.items.take(toCompare))
+      val candidateOpt = Some(significantItems(v, toCompare))
         .filter(_.forall(_.isNumber))
         .map(_.collect { case n: Version.Numeric => n })
         .map(items => items.map(_.repr).mkString("."))
@@ -244,7 +244,7 @@ object VersionCompatibility {
       }
     def minimumCompatibleVersion(version: String): String = {
       val v = Version(version)
-      val candidateOpt = Some(v.items.take(2))
+      val candidateOpt = Some(significantItems(v, 2))
         .filter(_.forall(_.isNumber))
         .map(_.collect { case n: Version.Numeric => n })
         .map(items => items.map(_.repr).mkString("."))

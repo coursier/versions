@@ -453,6 +453,11 @@ object VersionCompatibilityTests extends TestSuite {
             minimumCompatible("1.2.0+b", "1")
             minimumCompatible("1.2.0-RC1", "1")
             minimumCompatible("1-RC1", "1-RC1")
+            // release qualifiers and build metadata don't make it past the significant part
+            minimumCompatible("0.Final", "0")
+            minimumCompatible("0+a", "0")
+            minimumCompatible("1.Final", "1")
+            minimumCompatible("1+a", "1")
           }
           {
             implicit val compat = VersionCompatibility.SemVerSpec
@@ -465,6 +470,10 @@ object VersionCompatibilityTests extends TestSuite {
             minimumCompatible("1", "1")
             minimumCompatible("1.0", "1.0")
             minimumCompatible("1.0-RC1", "1.0-RC1")
+            minimumCompatible("1.Final", "1")
+            minimumCompatible("1+a", "1")
+            minimumCompatible("1.2.Final", "1.2")
+            minimumCompatible("1.foo", "1.foo")
           }
         }
 
