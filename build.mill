@@ -33,15 +33,19 @@ object Deps {
 
 trait VersionsMima extends Mima with PublishModule {
   def mimaPreviousVersions: T[Seq[String]] = Task.Input {
-    val current = os.proc("git", "describe", "--tags", "--match", "v*")
-      .call(cwd = BuildCtx.workspaceRoot)
-      .out.trim()
+    val tags = VersionsPublishModule.gitOutput("tag", "--list", "v*")
+    // Without any v* tag (shallow clone, tags not fetched, …), there would be nothing
+    // to check binary compatibility against, and MiMa would silently report no issue
+    if (tags.isEmpty)
+      Task.fail(
+        "No v* git tag found, cannot compute the versions to check binary compatibility against " +
+          "(fetch tags with 'git fetch --tags', or un-shallow the clone with 'git fetch --unshallow --tags')"
+      )
+    // Tags on HEAD are the version being released, not a previous one
+    val current = VersionsPublishModule.gitOutput("tag", "--points-at", "HEAD", "--list", "v*").toSet
     val cutOff = coursier.version.Version("0.4.0")
-    os.proc("git", "tag", "-l")
-      .call(cwd = BuildCtx.workspaceRoot)
-      .out.lines()
-      .filter(_ != current)
-      .filter(_.startsWith("v"))
+    tags
+      .filterNot(current)
       .map(_.stripPrefix("v"))
       .map(coursier.version.Version(_))
       .filter(_ > cutOff)
@@ -79,7 +83,7 @@ trait VersionsPublishModule extends PublishModule with VersionsMima {
 }
 
 object VersionsPublishModule {
-  private def gitOutput(args: String*) =
+  def gitOutput(args: String*): Seq[String] =
     os.proc("git", args)
       .call(cwd = BuildCtx.workspaceRoot, check = false, stderr = os.Pipe)
       .out
