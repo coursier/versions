@@ -17,8 +17,46 @@ sealed abstract class VersionConstraint extends Product with Serializable with O
     VersionConstraint.generateString(interval, preferred, latest)
 
   private lazy val compareKey = preferred.headOption.orElse(interval.from).getOrElse(Version.zero)
-  def compare(other: VersionConstraint): Int =
-    compareKey.compareSemantic(other.compareKey)
+
+  /**
+   * Orders constraints by their preferred version, or their interval's lower bound if they have
+   * no preferred version
+   *
+   * Constraints sharing that key are then ordered by their interval's upper bound (no upper bound
+   * coming last), by whether that bound is included, by their latest value (none coming first),
+   * and finally by their string representation. This makes this a total order, consistent with
+   * `equals` (which compares string representations) for constraints whose content is the one
+   * of their string representation, like parsed constraints. Without these tie-breakers,
+   * distinct constraints like `[1.0,2.0)` and `[1.0,3.0)` would be equivalent, and only one of
+   * them would be kept in sorted sets or maps.
+   */
+  def compare(other: VersionConstraint): Int = {
+    val keyCmp = compareKey.compareSemantic(other.compareKey)
+    if (keyCmp != 0) keyCmp
+    else {
+      val toCmp = (interval.to, other.interval.to) match {
+        case (Some(a), Some(b)) => a.compareSemantic(b)
+        case (Some(_), None)    => -1
+        case (None, Some(_))    => 1
+        case (None, None)       => 0
+      }
+      if (toCmp != 0) toCmp
+      else {
+        val toIncludedCmp = interval.toIncluded.compare(other.interval.toIncluded)
+        if (toIncludedCmp != 0) toIncludedCmp
+        else {
+          val latestCmp = (latest, other.latest) match {
+            case (Some(a), Some(b)) => a.compare(b)
+            case (Some(_), None)    => 1
+            case (None, Some(_))    => -1
+            case (None, None)       => 0
+          }
+          if (latestCmp != 0) latestCmp
+          else asString.compare(other.asString)
+        }
+      }
+    }
+  }
 
   /**
    * Whether this constraint can be satisfied

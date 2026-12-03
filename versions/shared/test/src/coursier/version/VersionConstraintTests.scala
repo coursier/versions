@@ -271,6 +271,48 @@ object VersionConstraintTests extends TestSuite {
       }
     }
 
+    test("compare") {
+      test("sharedLowerBound") {
+        val a = VersionConstraint("[1.0,2.0)")
+        val b = VersionConstraint("[1.0,3.0)")
+        assert(a.compare(b) < 0)
+        assert(b.compare(a) > 0)
+        assert(scala.collection.immutable.TreeSet(a, b).size == 2)
+      }
+      test("upperBound") {
+        val sorted = Seq("[1.0,)", "[1.0,2.0]", "(1.0,3.0)", "[1.0,2.0)")
+          .map(VersionConstraint(_))
+          .sorted
+          .map(_.asString)
+        assert(sorted == Seq("[1.0,2.0)", "[1.0,2.0]", "(1.0,3.0)", "[1.0,)"))
+      }
+      test("noLowerBound") {
+        val a = VersionConstraint("(,1.0)")
+        val b = VersionConstraint("(,2.0)")
+        assert(a.compare(b) < 0)
+        assert(scala.collection.immutable.TreeMap(a -> 1, b -> 2).size == 2)
+      }
+      test("latest") {
+        val sorted = Seq("latest.integration", "latest.stable", "latest.release", "")
+          .map(VersionConstraint(_))
+          .sorted
+          .map(_.asString)
+        assert(sorted == Seq("", "latest.stable", "latest.release", "latest.integration"))
+        assert(VersionConstraint("RELEASE").compare(VersionConstraint("latest.release")) != 0)
+      }
+      test("preferredFirst") {
+        // the preferred version, or lower bound, still comes first
+        assert(VersionConstraint("[1.0,3.0)").compare(VersionConstraint("[2.0,2.5)")) < 0)
+        assert(VersionConstraint("2.0").compare(VersionConstraint("[1.0,3.0)")) > 0)
+        assert(VersionConstraint("1.0").compare(VersionConstraint("1.0.0")) != 0)
+      }
+      test("equal") {
+        assert(VersionConstraint("[1.0,2.0)").compare(VersionConstraint("[1.0,2.0)")) == 0)
+        val merged = VersionConstraint.merge(VersionConstraint("[1.0,3.0)"), VersionConstraint("[0.5,2.0)")).get
+        assert(merged.compare(VersionConstraint(merged.asString)) == 0)
+      }
+    }
+
     test("relaxedMerge") {
       test {
         val s0 = VersionConstraint.relaxedMerge(

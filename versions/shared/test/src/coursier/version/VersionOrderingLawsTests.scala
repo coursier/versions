@@ -96,8 +96,10 @@ object VersionOrderingLawsTests extends TestSuite {
     }
   }
 
-  private def genInterval(rnd: Random): VersionInterval = {
-    val prefix = genRepr(rnd, 2)
+  private def genInterval(rnd: Random): VersionInterval =
+    genInterval(rnd, genRepr(rnd, 2))
+
+  private def genInterval(rnd: Random, prefix: String): VersionInterval = {
     def bound() =
       if (rnd.nextInt(5) == 0) None
       else Some(genRelated(rnd, prefix))
@@ -107,6 +109,58 @@ object VersionOrderingLawsTests extends TestSuite {
     }
     VersionInterval(from, to, from.nonEmpty && rnd.nextBoolean(), to.nonEmpty && rnd.nextBoolean())
   }
+
+  private val latests = Vector("latest.integration", "latest.release", "latest.stable", "RELEASE", "LATEST")
+
+  // Intervals with no empty-version bounds (these render like missing bounds, so that their
+  // content can't be told from their string representation), whose lower bound, when there's
+  // one, is often exactly the prefix
+  private def genConstraintInterval(rnd: Random, prefix: String): VersionInterval = {
+    val itv = genInterval(rnd, prefix)
+    val from =
+      if (itv.from.nonEmpty && rnd.nextBoolean()) Some(Version(prefix))
+      else itv.from
+    val from0 = from.filter(_.repr.nonEmpty)
+    val to0 = itv.to.filter(_.repr.nonEmpty)
+    VersionInterval(from0, to0, itv.fromIncluded && from0.nonEmpty, itv.toIncluded && to0.nonEmpty)
+  }
+
+  // Constraints, either parsed or built with VersionConstraint.from, around a prefix
+  private def genConstraint(rnd: Random, prefix: String): VersionConstraint =
+    rnd.nextInt(5) match {
+      case 0 => VersionConstraint(pick(rnd, latests))
+      case 1 => VersionConstraint(genRelated(rnd, prefix).repr)
+      case 2 => VersionConstraint(genConstraintInterval(rnd, prefix).repr)
+      case _ =>
+        val itv = genConstraintInterval(rnd, prefix)
+        val preferred = Some(genRelated(rnd, prefix)).filter(_ => rnd.nextBoolean())
+        val latest = Latest(pick(rnd, latests)).filter(_ => rnd.nextBoolean())
+        VersionConstraint.from(itv, preferred, latest)
+    }
+
+  // Groups of constraints around the same prefix, for many of them to share their preferred
+  // version or lower bound, and be told apart by the tie-breakers of compare
+  private def constraintGroup(rnd: Random, size: Int): Vector[VersionConstraint] = {
+    val prefix = genRepr(rnd, 2)
+    Vector.fill(size)(genConstraint(rnd, prefix))
+  }
+
+  private def constraintPairs(rnd: Random): Iterator[(VersionConstraint, VersionConstraint)] = {
+    val constraints = Vector.fill(poolSize / 5)(constraintGroup(rnd, 5)).flatten
+    for (a <- constraints.iterator; b <- constraints.iterator) yield (a, b)
+  }
+
+  private def constraintTriples(
+    rnd: Random
+  ): Iterator[(VersionConstraint, VersionConstraint, VersionConstraint)] =
+    Iterator.fill(tripleCount) {
+      constraintGroup(rnd, 3) match {
+        case Vector(a, b, c) => (a, b, c)
+      }
+    }
+
+  private def showConstraints(constraints: VersionConstraint*): String =
+    constraints.map(c => "\"" + c.asString + "\"").mkString(", ")
 
   val tests = Tests {
 
@@ -134,6 +188,55 @@ object VersionOrderingLawsTests extends TestSuite {
           case (a, b) =>
             if ((a.compare(b) == 0) == (a == b)) None
             else Some(s"${show(a, b)}: compare gives ${a.compare(b)}, == gives ${a == b}")
+        }
+      }
+    }
+
+    test("constraintCompare") {
+      test("reflexivity") {
+        checkLaw(constraintPairs(new Random(seed)).map(_._1)) { a =>
+          val b = a match {
+            case l: VersionConstraint.Lazy  => VersionConstraint(l.asString)
+            case e: VersionConstraint.Eager => e.copy()
+          }
+          if (a.compare(b) == 0) None
+          else Some(s"${showConstraints(a)} differs from itself")
+        }
+      }
+      test("antisymmetry") {
+        checkLaw(constraintPairs(new Random(seed))) {
+          case (a, b) =>
+            if (Integer.signum(a.compare(b)) == -Integer.signum(b.compare(a))) None
+            else
+              Some(s"${showConstraints(a, b)}: ${a.compare(b)} one way, ${b.compare(a)} the other")
+        }
+      }
+      test("transitivity") {
+        checkLaw(constraintTriples(new Random(seed))) {
+          case (a, b, c) =>
+            val orders = Seq((a, b, c), (a, c, b), (b, a, c), (b, c, a), (c, a, b), (c, b, a))
+            orders.collectFirst {
+              case (x, y, z) if x.compare(y) <= 0 && y.compare(z) <= 0 && x.compare(z) > 0 =>
+                s"${showConstraints(x, y, z)} are ordered, but not their ends"
+            }
+        }
+      }
+      test("consistentWithEquals") {
+        checkLaw(constraintPairs(new Random(seed))) {
+          case (a, b) =>
+            if ((a.compare(b) == 0) == (a == b)) None
+            else
+              Some(s"${showConstraints(a, b)}: compare gives ${a.compare(b)}, == gives ${a == b}")
+        }
+      }
+      test("sorted") {
+        val rnd = new Random(seed)
+        val constraints = Vector.fill(poolSize / 5)(constraintGroup(rnd, 5)).flatten.distinct
+        val expected = constraints.sorted.map(_.asString)
+        checkLaw(Iterator.fill(shuffleCount)(rnd.shuffle(constraints))) { shuffled =>
+          val sorted = shuffled.sorted.map(_.asString)
+          if (sorted == expected) None
+          else Some(s"sorting ${shuffled.map(_.asString)} gives $sorted, not $expected")
         }
       }
     }
