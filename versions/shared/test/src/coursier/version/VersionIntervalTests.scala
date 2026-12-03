@@ -300,10 +300,12 @@ object VersionIntervalTests extends TestSuite {
         assert(itv3 == Some(VersionInterval(None, None, true, false)))
         assert(!itv3.get.isValid)
 
-        val s4 = "(,]"
+        val s4 = "(,)"
         val itv4 = VersionParse.versionInterval(s4)
-        assert(itv4 == Some(VersionInterval(None, None, false, true)))
-        assert(!itv4.get.isValid)
+        assert(itv4 == Some(VersionInterval(None, None, false, false)))
+        assert(itv4 == Some(VersionInterval.zero))
+        assert(itv4.get.isValid)
+        assert(itv4.get.contains(Version("1.0")))
       }
 
       test("fixedVersion") {
