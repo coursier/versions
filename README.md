@@ -505,6 +505,10 @@ val unknownCompatibility = VersionCompatibility("foo")
 - `Strict` and `SemVer`: behave like `Default` here. Their actual checks are done by coursier
 during resolution.
 
+`ConstraintReconciliation.SemVer` is unrelated to the deprecated `VersionCompatibility.SemVer`:
+it is not deprecated, there are no `EarlySemVer` / `SemVerSpec` reconciliations, and its
+compatibility rules are those of coursier, not those of a `VersionCompatibility`.
+
 ```scala
 val conflicting = Seq(VersionConstraint("[1.0,1.1)"), VersionConstraint("[1.2,1.3)"))
 // conflicting: Seq[VersionConstraint] = List(
@@ -520,13 +524,19 @@ val relaxedReconciliation = ConstraintReconciliation.Relaxed.reconcile(conflicti
 ```
 
 
-Instances can be parsed from `default`, `relaxed`, `strict`, or `semver`, and can be derived from
-a [`VersionCompatibility`](#versioncompatibility). `Always` then corresponds to `Relaxed`, and
-all the others to `Default`.
+Instances can be parsed from `default`, `relaxed`, `strict`, or `semver` (unlike
+`VersionCompatibility("semver")`, which throws, `ConstraintReconciliation("semver")` returns
+`SemVer`), and can be derived from a [`VersionCompatibility`](#versioncompatibility). `Always`
+then corresponds to `Relaxed`, and all the others, including `EarlySemVer` and `SemVerSpec`,
+to `Default`.
 ```scala
 val parsedReconciliation = ConstraintReconciliation("relaxed")
 // parsedReconciliation: Option[ConstraintReconciliation] = Some(
 //   value = Relaxed
+// )
+val semVerReconciliation = ConstraintReconciliation("semver")
+// semVerReconciliation: Option[ConstraintReconciliation] = Some(
+//   value = SemVer
 // )
 val alwaysReconciliation = ConstraintReconciliation(VersionCompatibility.Always)
 // alwaysReconciliation: ConstraintReconciliation = Relaxed

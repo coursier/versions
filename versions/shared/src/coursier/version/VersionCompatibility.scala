@@ -166,6 +166,9 @@ object VersionCompatibility {
 
   /**
     * Early Semantic Versioning version reconciliation.
+    *
+    * Deprecated alias of [[EarlySemVer]]. Unrelated to [[ConstraintReconciliation.SemVer]],
+    * which is not deprecated.
     */
   @deprecated("Use EarlySemVer or SemVerSpec instead. This will be removed in the future version.", "0.3.0")
   case object SemVer extends VersionCompatibility {
