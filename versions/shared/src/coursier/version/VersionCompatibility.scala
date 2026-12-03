@@ -94,6 +94,32 @@ object VersionCompatibility {
     !hasPreReleaseQualifier(version)
   }
 
+  /**
+    * Whether a constraint made only of a `latest.*` version (or of the Maven `RELEASE` / `LATEST`
+    * meta versions) accepts `version`.
+    *
+    * This matches the versions coursier picks such constraints from: any version for
+    * `latest.integration`, non-snapshot ones for `latest.release`, and stable ones for
+    * `latest.stable`.
+    */
+  private def latestAccepts(latest: Latest, version: Version): Boolean =
+    latest match {
+      case Latest.Integration => true
+      case Latest.Release => !version.repr.endsWith("SNAPSHOT")
+      case Latest.Stable => version.isStable
+    }
+
+  /**
+    * Whether the constraint `c`, that has no interval, accepts `version`.
+    *
+    * If `c` has a preferred version, `preferredAccepts` decides. Else, its `latest.*` part does.
+    */
+  private def noIntervalAccepts(c: VersionConstraint, version: Version)(
+    preferredAccepts: Version => Boolean
+  ): Boolean =
+    if (c.preferred.isEmpty) c.latest.exists(latestAccepts(_, version))
+    else c.preferred.exists(preferredAccepts)
+
   case object Default extends VersionCompatibility {
     def isCompatible(constraint: String, version: String): Boolean =
       PackVer.isCompatible(constraint, version)
@@ -120,7 +146,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.contains(v)
+          noIntervalAccepts(c, v)(_ == v)
         else
           c.interval.contains(v)
       }
@@ -150,7 +176,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists { wanted =>
+          noIntervalAccepts(c, v) { wanted =>
             val toCompare = significativePartLength(v)
             isSemVerComparable(wanted, toCompare) &&
             sameSignificantPart(wanted, v, toCompare) &&
@@ -182,7 +208,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists { wanted =>
+          noIntervalAccepts(c, v) { wanted =>
             isSemVerComparable(wanted, 1) &&
             sameSignificantPart(wanted, v, 1) &&
             v.items.take(1).exists(!_.isEmpty) &&
@@ -208,7 +234,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists(sameSignificantPart(_, v, 2))
+          noIntervalAccepts(c, v)(sameSignificantPart(_, v, 2))
         else
           c.interval.contains(v)
       }

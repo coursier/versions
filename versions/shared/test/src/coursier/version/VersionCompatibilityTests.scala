@@ -515,6 +515,50 @@ object VersionCompatibilityTests extends TestSuite {
       }
     }
 
+    test("latest constraints") {
+      val compatibilities = Seq(
+        VersionCompatibility.EarlySemVer,
+        VersionCompatibility.SemVerSpec,
+        VersionCompatibility.PackVer,
+        VersionCompatibility.Strict,
+        VersionCompatibility.Default
+      )
+      def compatible(wanted: String, selected: String): Unit =
+        for (compat <- compatibilities) {
+          val compatible = compat.isCompatible(wanted, selected)
+          Predef.assert(compatible, s"Expected '$selected' to be compatible with '$wanted' per $compat")
+        }
+      def incompatible(wanted: String, selected: String): Unit =
+        for (compat <- compatibilities) {
+          val compatible = compat.isCompatible(wanted, selected)
+          Predef.assert(!compatible, s"Expected '$selected' not to be compatible with '$wanted' per $compat")
+        }
+
+      test("integration") {
+        for (wanted <- Seq("latest.integration", "LATEST")) {
+          compatible(wanted, "1.2.3")
+          compatible(wanted, "0.1.0")
+          compatible(wanted, "1.2.3-RC1")
+          compatible(wanted, "1.2.3-SNAPSHOT")
+        }
+      }
+      test("release") {
+        for (wanted <- Seq("latest.release", "RELEASE")) {
+          compatible(wanted, "1.2.3")
+          compatible(wanted, "0.1.0")
+          compatible(wanted, "1.2.3-RC1")
+          incompatible(wanted, "1.2.3-SNAPSHOT")
+        }
+      }
+      test("stable") {
+        compatible("latest.stable", "1.2.3")
+        compatible("latest.stable", "0.1.0")
+        compatible("latest.stable", "3.10.1.Final")
+        incompatible("latest.stable", "1.2.3-RC1")
+        incompatible("latest.stable", "1.2.3-SNAPSHOT")
+      }
+    }
+
     test("all") {
 
       val compatibilities = Seq(
