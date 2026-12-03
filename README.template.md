@@ -63,7 +63,8 @@ val items = version.items
 ```
 
 Parsing is meant to be very loose, and tries to make sense of any input. The actual
-parsing happens when `items`, which is a `lazy val`, is called on `Version`.
+parsing happens lazily, the first time `items` is called on a `Version` (the
+result is then cached, in a thread-safe way).
 
 If you'd like to reject potentially invalid inputs, use `VersionParse.version`:
 ```scala mdoc
