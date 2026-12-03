@@ -308,6 +308,8 @@ object Version {
       else {
         val c = str.charAt(start)
         var end = start + 1
+        // isDigit accepts any Unicode decimal digit (Arabic-Indic, fullwidth, …), not only
+        // ASCII ones: they're parsed as numbers, consistently across JVM, JS and Native
         if (c.isDigit) {
           while (end < len && str.charAt(end).isDigit)
             end += 1
