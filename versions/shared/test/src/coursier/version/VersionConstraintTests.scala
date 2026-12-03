@@ -30,6 +30,29 @@ object VersionConstraintTests extends TestSuite {
         val c0 = VersionParse.versionConstraint("1.0.+")
         assert(c0 == VersionConstraint.fromInterval("1.0.+", VersionInterval(Some(Version("1.0")), Some(Version("1.0.max")), true, true)))
       }
+      test("latestSubRevisionWithUnderscore") {
+        val c0 = VersionParse.versionConstraint("1.2_+")
+        assert(c0 == VersionConstraint.fromInterval("1.2_+", VersionInterval(Some(Version("1.2")), Some(Version("1.2_max")), true, true)))
+        assert(c0.interval.contains(Version("1.2")))
+        assert(c0.interval.contains(Version("1.2_1")))
+        assert(c0.interval.contains(Version("1.2_10_3")))
+        assert(!c0.interval.contains(Version("1.3")))
+        assert(!c0.interval.contains(Version("1.1_9")))
+      }
+      test("latestSubRevisionContains") {
+        for (s <- Seq("1.2+", "1.2.+", "1.2-+", "1.2_+")) {
+          val itv = VersionParse.ivyLatestSubRevisionInterval(s).getOrElse(sys.error(s"no interval for $s"))
+          assert(itv.contains(Version("1.2.1")))
+          assert(itv.contains(Version("1.2-1")))
+          assert(itv.contains(Version("1.2_1")))
+          assert(!itv.contains(Version("1.3")))
+        }
+      }
+      test("latestSubRevisionDoubleSeparator") {
+        // no sensible interval for these, they're not sub-revision selectors
+        for (s <- Seq("1._+", "1.2_.+", "1.2__+", "1.2-_+", "_+"))
+          assert(VersionParse.ivyLatestSubRevisionInterval(s).isEmpty)
+      }
     }
 
     test("empty") {

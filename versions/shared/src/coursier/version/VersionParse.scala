@@ -10,8 +10,9 @@ object VersionParse {
     else Some(Version(trimmed))
   }
 
-  // matches revisions with a '+' appended, e.g. "1.2.+", "1.2+" or "1.2.3-+"
-  private val latestSubRevision = "(.*[^.-])([.-]?)[+]".r
+  // matches revisions with a '+' appended, e.g. "1.2.+", "1.2+", "1.2.3-+" or "1.2_+"
+  // ('_' is a separator, like '.' and '-', see Version.Tokenizer)
+  private val latestSubRevision = "(.*[^._-])([._-]?)[+]".r
 
   def ivyLatestSubRevisionInterval(s: String): Option[VersionInterval] =
     s match {
