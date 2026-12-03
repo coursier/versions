@@ -100,7 +100,7 @@ object VersionTests extends TestSuite {
     }
 
     // Adapted from aether-core/aether-util/src/test/java/org/eclipse/aether/util/version/GenericVersionTest.java
-    // Only one test doesn't pass (see FIXME below)
+    // (its caseInsensitiveOrderingOfQualifiersIsLocaleIndependent test lives in the JVM-only VersionTokenizerLocaleTests)
 
     test("emptyVersion") {
       assert(compare("0", "" ) == 0)
@@ -479,19 +479,6 @@ object VersionTests extends TestSuite {
       assert(increasing( "1.0.0.pre3", "1.0.0" ))
       assert(increasing( "1.0-RC1", "1.0", "1.0a", "1.0-MF", "1.0-X1", "2.0", "2.0.2"))
     }
-
-
-//    test("caseInsensitiveOrderingOfQualifiersIsLocaleIndependent") {
-//      import java.util.Locale
-//      val orig = Locale.getDefault
-//      try {
-//        for ( locale <- Seq(Locale.ENGLISH, new Locale( "tr" )) ) {
-//          Locale.setDefault( locale )
-//          assert(compare("1-abcdefghijklmnopqrstuvwxyz", "1-ABCDEFGHIJKLMNOPQRSTUVWXYZ" ) == 0)
-//        }
-//      }
-//      finally Locale.setDefault( orig )
-//    }
 
     test("specialStartChar") {
       val items = Version("[1.2.0]").items

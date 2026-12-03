@@ -21,6 +21,8 @@ object VersionTokenizerLocaleTests extends TestSuite {
       assert(Version.items("1.0.FINAL") == Vector(Number(1), Number(0), Tag("final")))
       assert(Version.items("1.MIN") == Vector(Number(1), Min))
       assert(Version.items("1-~\u0130") == Vector(Number(1), Tag("~"), Tag("i\u0307")))
+      // from aether's GenericVersionTest.caseInsensitiveOrderingOfQualifiersIsLocaleIndependent
+      assert(Version("1-abcdefghijklmnopqrstuvwxyz").compareSemantic(Version("1-ABCDEFGHIJKLMNOPQRSTUVWXYZ")) == 0)
     }
 
   val tests = Tests {
