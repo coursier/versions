@@ -386,6 +386,44 @@ object VersionIntervalTests extends TestSuite {
           val itv = VersionParse.multiVersionInterval("(1.0,2.0),[3.0,4.0),(5.0,6.0)")
           assert(itv == Some(VersionInterval(Some(Version("5.0")), Some(Version("6.0")), fromIncluded = false, toIncluded = false)))
         }
+
+        test("whitespace") {
+          val expected = Some(VersionInterval(Some(Version("1.3")), None, fromIncluded = true, toIncluded = false))
+          assert(VersionParse.multiVersionInterval("[1.0,1.2), [1.3,)") == expected)
+          assert(VersionParse.multiVersionInterval("[1.0,1.2) ,[1.3,)") == expected)
+          assert(VersionParse.multiVersionInterval("[1.0, 1.2)  ,  [1.3,)") == expected)
+          assert(VersionParse.multiVersionInterval("[1.0,1.2),\t[1.3,)") == expected)
+        }
+
+        test("whitespaceConstraint") {
+          val c = VersionParse.versionConstraint("[1.0,1.2), [1.3,)")
+          assert(c.interval == VersionInterval(Some(Version("1.3")), None, fromIncluded = true, toIncluded = false))
+          assert(c.preferred.isEmpty)
+        }
+
+        test("malformed") {
+          val malformed = Seq(
+            "",
+            "1.0",
+            "foo(bar),[1.3,)",
+            "[not an interval],[1.3,)",
+            "[1.0;1.2),[1.3,)",
+            "garbage(),[1.3,)",
+            "[1.0,1.2)foo,[1.3,)",
+            "[1.0,1.2)[1.3,)",
+            "[1.0,1.2),,[1.3,)",
+            "[1.0,1.2),",
+            ",[1.3,)",
+            "[1.0,1.2),[1.3,)foo",
+            "[1.0,1.2),[1.3,",
+            "[1.0,1.2),1.3",
+            "[1.0,1.2),[1.3,)]"
+          )
+          for (s <- malformed) {
+            val res = VersionParse.multiVersionInterval(s)
+            assert((s, res) == ((s, None)))
+          }
+        }
       }
     }
 
