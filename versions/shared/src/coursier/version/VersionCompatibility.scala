@@ -39,20 +39,24 @@ object VersionCompatibility {
     * as build numbers (`1.0.0-1`).
     */
   private def hasPreReleaseQualifier(version: Version): Boolean = {
-    val (first, rest) = Version.Tokenizer(version.repr)
     def preRelease(item: Version.Item, afterHyphen: Boolean): Boolean =
       item match {
         case t: Version.Tag =>
           if (t.isQualifier) t.isPreRelease else afterHyphen
         case _ => false
       }
+    // Walks the tokens directly rather than through Tokenizer.apply, so that no (deprecated)
+    // Stream gets allocated, and stops at the first pre-release item.
+    val repr = version.repr
+    var token = Version.Tokenizer.firstToken(repr)
     var seenHyphen = false
-    preRelease(first, afterHyphen = false) ||
-    rest.exists {
-      case (sep, item) =>
-        seenHyphen = seenHyphen || sep == Version.Tokenizer.Hyphen
-        preRelease(item, seenHyphen)
+    var found = preRelease(token.item, afterHyphen = false)
+    while (!found && token.end < repr.length) {
+      token = Version.Tokenizer.nextToken(repr, token.end)
+      seenHyphen = seenHyphen || token.separator == Version.Tokenizer.Hyphen
+      found = preRelease(token.item, seenHyphen)
     }
+    found
   }
 
   /**

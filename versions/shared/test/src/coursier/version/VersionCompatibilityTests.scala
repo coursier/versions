@@ -417,6 +417,17 @@ object VersionCompatibilityTests extends TestSuite {
           compatible("1.2.3+0.foo", "1.3.0")
           compatible("1.2.3-1", "1.3.0")
         }
+        test("markers anywhere in the version") {
+          // the whole version is looked at, whatever its length, and a '-' marks everything
+          // after it, even past later dots
+          incompatible("1.2.3.4.5.6-RC1", "1.3.0")
+          incompatible("1.2.3-1.2.3.4.foo", "1.3.0")
+          incompatible("1.2.3.4.5.SNAPSHOT", "1.3.0")
+          compatible("1.2.3.4.5.6", "1.3.0")
+          compatible("1.2.3-1.2.3.4", "1.3.0")
+          compatible("1.2.3-", "1.3.0")
+          compatible("1.2.3.4.5.Final", "1.3.0")
+        }
         test("come before their release") {
           // pre-releases of a later version are accepted, but not those of the wanted one
           compatible("1.2.3", "1.2.4-RC1")
