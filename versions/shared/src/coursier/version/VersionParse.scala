@@ -41,9 +41,9 @@ object VersionParse {
         for {
           from <- if (strFrom.isEmpty) Some(None) else version(strFrom).map(Some(_))
           to <- if (strTo.isEmpty) Some(None) else version(strTo).map(Some(_))
-        } yield VersionInterval(from.filterNot(_.isEmpty), to.filterNot(_.isEmpty), from.forall(!_.isEmpty) && fromIncluded, toIncluded)
+        } yield VersionInterval(from, to, fromIncluded, toIncluded)
       } else if (s.nonEmpty && fromIncluded && toIncluded)
-        for (v <- version(s) if !v.isEmpty)
+        for (v <- version(s))
           yield VersionInterval(Some(v), Some(v), fromIncluded, toIncluded)
       else
         None

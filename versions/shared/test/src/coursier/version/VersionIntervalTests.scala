@@ -290,7 +290,79 @@ object VersionIntervalTests extends TestSuite {
 
         test {
           val itv = VersionParse.versionInterval("[0.0]")
-          assert(itv.isEmpty)
+          assert(itv == Some(VersionInterval(Some(Version("0.0")), Some(Version("0.0")), true, true)))
+          assert(itv.get.isValid)
+        }
+      }
+
+      test("zeroBounds") {
+        // 0, 0.0, … compare like an empty version, but are actual bounds, unlike empty ones
+
+        test("upperExcluded") {
+          val itv = VersionParse.versionInterval("(,0)")
+          assert(itv == Some(VersionInterval(None, Some(Version("0")), false, false)))
+          assert(itv.get.isValid)
+          assert(!itv.get.contains(Version("0")))
+          assert(!itv.get.contains(Version("1.0")))
+          assert(itv.get.contains(Version("0-alpha")))
+        }
+
+        test("upperIncluded") {
+          val itv = VersionParse.versionInterval("(,0.0]")
+          assert(itv == Some(VersionInterval(None, Some(Version("0.0")), false, true)))
+          assert(itv.get.isValid)
+          assert(itv.get.contains(Version("0")))
+          assert(!itv.get.contains(Version("1.0")))
+        }
+
+        test("lowerIncluded") {
+          val itv = VersionParse.versionInterval("[0,1.0]")
+          assert(itv == Some(VersionInterval(Some(Version("0")), Some(Version("1.0")), true, true)))
+          assert(itv.get.isValid)
+          assert(itv.get.contains(Version("0")))
+          assert(itv.get.contains(Version("0.5")))
+          assert(!itv.get.contains(Version("0-alpha")))
+        }
+
+        test("lowerExcluded") {
+          val itv = VersionParse.versionInterval("(0,1.0]")
+          assert(itv == Some(VersionInterval(Some(Version("0")), Some(Version("1.0")), false, true)))
+          assert(itv.get.isValid)
+          assert(!itv.get.contains(Version("0")))
+          assert(itv.get.contains(Version("0.5")))
+        }
+
+        test("lowerOnly") {
+          val itv = VersionParse.versionInterval("[0,)")
+          assert(itv == Some(VersionInterval(Some(Version("0")), None, true, false)))
+          assert(itv.get.isValid)
+          assert(itv.get.contains(Version("0")))
+          assert(itv.get.contains(Version("999.0")))
+          assert(!itv.get.contains(Version("0-alpha")))
+        }
+
+        test("both") {
+          val itv = VersionParse.versionInterval("(0,0)")
+          assert(itv == Some(VersionInterval(Some(Version("0")), Some(Version("0")), false, false)))
+          assert(!itv.get.isValid)
+
+          val itv1 = VersionParse.versionInterval("[0,0]")
+          assert(itv1 == Some(VersionInterval(Some(Version("0")), Some(Version("0")), true, true)))
+          assert(itv1.get.isValid)
+          assert(itv1.get.contains(Version("0")))
+          assert(!itv1.get.contains(Version("1.0")))
+        }
+
+        test("reversed") {
+          val itv = VersionParse.versionInterval("(1.0, 0)")
+          assert(itv == Some(VersionInterval(Some(Version("1.0")), Some(Version("0")), false, false)))
+          assert(!itv.get.isValid)
+        }
+
+        test("constraint") {
+          val c = VersionParse.versionConstraint("(,0)")
+          assert(c.interval == VersionInterval(None, Some(Version("0")), false, false))
+          assert(!c.interval.contains(Version("1.0")))
         }
       }
 
