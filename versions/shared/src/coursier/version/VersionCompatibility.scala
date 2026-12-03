@@ -38,6 +38,7 @@ object VersionCompatibility {
     * `9.4.25.v20191220` are releases. Neither are numbers after a `-`, that Maven treats
     * as build numbers (`1.0.0-1`).
     */
+  @nowarn("cat=deprecation") // Version.Tokenizer.apply returns a Stream
   private def hasPreReleaseQualifier(version: Version): Boolean = {
     def preRelease(item: Version.Item, afterHyphen: Boolean): Boolean =
       item match {
