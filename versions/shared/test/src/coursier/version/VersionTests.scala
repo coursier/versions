@@ -694,6 +694,28 @@ object VersionTests extends TestSuite {
       assert(!Version("1.2.3+123456").isStable)
       assert(!Version("1.2.3.Final+20200101").isStable)
       assert(!Version("1.0.0+3-12345678").isStable)
+      assert(!Version("123456").isStable)
+      assert(!Version("123456.1").isStable)
+      assert(!Version("1..123456").isStable)
+      assert(!Version("1.2.3.Final.123456").isStable)
+
+      // segments of at most 5 chars
+      assert(Version("12345").isStable)
+      assert(Version("12345.12345-12345_12345+12345").isStable)
+      assert(Version("1.2.3.Final.12345").isStable)
+      assert(Version("1..2--3__4++5").isStable)
+      assert(Version("1.2.3.").isStable)
+      assert(Version(".12345").isStable)
+      assert(Version("").isStable)
+
+      // same as splitting on the separators of the tokenizer, like isStable used to do
+      val rnd = new scala.util.Random(42)
+      val alphabet = "0123456789.-_+"
+      for (_ <- 1 to 10000) {
+        val repr     = Seq.fill(rnd.nextInt(16))(alphabet(rnd.nextInt(alphabet.length))).mkString
+        val expected = repr.split(Array('.', '-', '_', '+')).forall(_.lengthCompare(5) <= 0)
+        assert(Version(repr).isStable == expected)
+      }
 
       // build metadata
       assert(!Version("1.2.3+build").isStable)

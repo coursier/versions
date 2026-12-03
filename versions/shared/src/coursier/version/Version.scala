@@ -89,10 +89,27 @@ case class Version(repr: String) extends Ordered[Version] {
   // SNAPSHOT versions, in any case, are unstable as snapshot isn't a release qualifier.
   lazy val isStable: Boolean =
     (!repr.exists(_.isLetter) || lettersAreReleaseQualifiers) &&
-    repr
-      // the separators of the tokenizer
-      .split(Array('.', '-', '_', '+'))
-      .forall(_.lengthCompare(5) <= 0)
+    !hasSegmentLongerThan5
+
+  // Whether repr has more than 5 consecutive chars that aren't separators of the tokenizer.
+  // Same as repr.split(Array('.', '-', '_', '+')).exists(_.length > 5), without the regex
+  // that split builds and compiles on each call.
+  private def hasSegmentLongerThan5: Boolean = {
+    var run = 0
+    var i = 0
+    while (i < repr.length) {
+      val c = repr.charAt(i)
+      if (c == '.' || c == '-' || c == '_' || c == '+')
+        run = 0
+      else {
+        run += 1
+        if (run > 5)
+          return true
+      }
+      i += 1
+    }
+    false
+  }
 
   // Whether the letters of this version all come from the release qualifiers following its
   // leading number, like the Final of 3.10.1.Final.
