@@ -30,12 +30,13 @@ object VersionCompatibility {
     *
     * Two kinds of items count as pre-releases:
     *   - pre-release qualifiers, wherever they appear (`1.2.3-RC1`, `2.13.0-M3`, `1.2.3.RC1`),
-    *   - plain literals right after a `-`, which is where semantic versioning puts
-    *     pre-releases (`1.0.0-preview`).
+    *   - plain literals anywhere after a `-`, which is where semantic versioning puts
+    *     pre-releases (`1.0.0-preview`, `1.0.0-0.preview`, `1.0.0-1preview`).
     *
     * Release qualifiers and plain literals in the fourth, dot-separated segment of a
     * Maven-style version are deliberately *not* pre-releases: `3.10.1.Final` and
-    * `9.4.25.v20191220` are releases.
+    * `9.4.25.v20191220` are releases. Neither are numbers after a `-`, that Maven treats
+    * as build numbers (`1.0.0-1`).
     */
   private def hasPreReleaseQualifier(version: Version): Boolean = {
     val (first, rest) = Version.Tokenizer(version.repr)
@@ -45,9 +46,12 @@ object VersionCompatibility {
           if (t.isQualifier) t.isPreRelease else afterHyphen
         case _ => false
       }
+    var seenHyphen = false
     preRelease(first, afterHyphen = false) ||
     rest.exists {
-      case (sep, item) => preRelease(item, sep == Version.Tokenizer.Hyphen)
+      case (sep, item) =>
+        seenHyphen = seenHyphen || sep == Version.Tokenizer.Hyphen
+        preRelease(item, seenHyphen)
     }
   }
 

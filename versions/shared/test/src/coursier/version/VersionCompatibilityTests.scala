@@ -407,6 +407,16 @@ object VersionCompatibilityTests extends TestSuite {
           incompatible("1.2.3-RC1", "1.2.3-RC1+b")
           incompatible("1.2-RC1", "1.2.0-RC1")
         }
+        test("pre-release parts starting with a number") {
+          incompatible("1.2.3-0.foo", "1.3.0")
+          incompatible("1.2.3-0.foo", "1.2.3")
+          incompatible("1.2.3-1foo", "1.3.0")
+          incompatible("1.2.3-1-foo", "1.3.0")
+          compatible("1.2.3-0.foo", "1.2.3-0.foo")
+          // still releases: build metadata, and Maven-style build numbers
+          compatible("1.2.3+0.foo", "1.3.0")
+          compatible("1.2.3-1", "1.3.0")
+        }
         test("come before their release") {
           // pre-releases of a later version are accepted, but not those of the wanted one
           compatible("1.2.3", "1.2.4-RC1")
