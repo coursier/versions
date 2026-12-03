@@ -238,11 +238,16 @@ object VersionConstraint {
   }
 
   case class Lazy(asString: String) extends VersionConstraint {
-    private var parsed0: Eager = null
-    private def parsed = {
-      if (parsed0 == null)
-        parsed0 = VersionParse.eagerVersionConstraint(asString)
-      parsed0
+    // Same caching scheme as Version.items0: safely published, read once per call
+    @volatile private var parsed0: Eager = null
+    private def parsed: Eager = {
+      val cached = parsed0
+      if (cached == null) {
+        val computed = VersionParse.eagerVersionConstraint(asString)
+        parsed0 = computed
+        computed
+      }
+      else cached
     }
     def interval: VersionInterval = parsed.interval
     def preferred: Option[Version] = parsed.preferred

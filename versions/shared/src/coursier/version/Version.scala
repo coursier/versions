@@ -11,12 +11,18 @@ import scala.annotation.tailrec
  */
 case class Version(repr: String) extends Ordered[Version] {
   def asString: String = repr
-  private var items0: Vector[Version.Item] = null
+  // Cached parsed items. @volatile ensures safe publication of the computed Vector to
+  // other threads, and the field is read only once per call, so that a racy second read
+  // can't return null. Concurrent computations are benign (same result, cheap to compute).
+  @volatile private var items0: Vector[Version.Item] = null
   def items: Vector[Version.Item] = {
-    // no need to guard against concurrent computations, this is not too expensive to compute
-    if (items0 == null)
-      items0 = Version.items(repr)
-    items0
+    val cached = items0
+    if (cached == null) {
+      val computed = Version.items(repr)
+      items0 = computed
+      computed
+    }
+    else cached
   }
   /**
    * Total order on versions, consistent with `equals` and `hashCode`.
@@ -64,11 +70,16 @@ case class Version(repr: String) extends Ordered[Version] {
     if (repr == other.repr) 0 // fast path
     else Version.listCompare(semanticItems, other.semanticItems)
 
-  private var semanticItems0: Vector[Version.Item] = null
+  // Same caching scheme as items0 above
+  @volatile private var semanticItems0: Vector[Version.Item] = null
   private def semanticItems: Vector[Version.Item] = {
-    if (semanticItems0 == null)
-      semanticItems0 = Version.semanticItems(items)
-    semanticItems0
+    val cached = semanticItems0
+    if (cached == null) {
+      val computed = Version.semanticItems(items)
+      semanticItems0 = computed
+      computed
+    }
+    else cached
   }
   def isEmpty = items.forall(_.isEmpty)
 
