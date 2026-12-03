@@ -51,7 +51,7 @@ object Previous {
   def previousStableVersion(version: String): Option[String] =
     if (version.contains('+')) {
       val stripped = version.takeWhile(_ != '+')
-      if (tagPattern.findAllMatchIn(stripped).isEmpty && looksLikeRelease(stripped))
+      if (tagPattern.findFirstMatchIn(stripped).isEmpty && looksLikeRelease(stripped))
         Some(stripped).filter(isPublishable)
       else
         fromSimpleVersion(stripped)
