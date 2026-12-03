@@ -48,6 +48,16 @@ object ModuleMatcherTests extends TestSuite {
       assert(matcher.matches("io.get-coursier", "versions_2.13", Map("scope" -> "test")))
       assert(!matcher.matches("io.get-coursier", "versions_2.13", Map.empty))
       assert(!matcher.matches("io.get-coursier", "versions_2.13", Map("other" -> "test")))
+      // modules must have exactly the attributes the matcher has matchers for
+      assert(
+        !matcher.matches("io.get-coursier", "versions_2.13", Map("scope" -> "test", "other" -> "a"))
+      )
+      val matcher2 = ModuleMatcher("*", "*", Map("a" -> "*", "b" -> "x*"))
+      assert(matcher2.matches("org", "name", Map("a" -> "", "b" -> "xy")))
+      assert(!matcher2.matches("org", "name", Map("a" -> "", "c" -> "xy")))
+      assert(!matcher2.matches("org", "name", Map("a" -> "", "b" -> "y")))
+      assert(!matcher2.matches("org", "name", Map("a" -> "")))
+      assert(!matcher2.matches("org", "name", Map("a" -> "", "b" -> "x", "c" -> "")))
     }
 
     test("manyBlobs") {

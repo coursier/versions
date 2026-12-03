@@ -42,7 +42,8 @@ case class ModuleMatcher(
   def matches(organization: String, name: String, attributes: Map[String, String]): Boolean =
     globMatches(organizationMatcher, organization) &&
       globMatches(nameMatcher, name) &&
-      attributes.keySet == attributeMatchers.keySet &&
+      // same size + every matcher key present <=> same key sets, without allocating key sets
+      attributes.size == attributeMatchers.size &&
       attributeMatchers.forall {
         case (k, glob) =>
           attributes.get(k).exists(globMatches(glob, _))
