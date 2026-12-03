@@ -54,7 +54,12 @@ case class VersionInterval(
   def withToIncluded(toIncluded: Boolean): VersionInterval =
     copy(toIncluded = toIncluded)
 
-  /** The intersection of this interval and `other`, if it's not empty */
+  /**
+    * The intersection of this interval and `other`, if it's not empty
+    *
+    * Returns `None` if either interval is invalid (see [[isValid]]): merging must not turn an
+    * invalid interval, like `[,1.0]` (an included missing bound), into a valid one.
+    */
   def merge(other: VersionInterval): Option[VersionInterval] = {
     val (newFrom, newFromIncluded) =
       (from, other.from) match {
@@ -82,8 +87,11 @@ case class VersionInterval(
         case (None, None) => (None, false)
       }
 
-    Some(VersionInterval(newFrom, newTo, newFromIncluded, newToIncluded))
-      .filter(_.isValid)
+    if (isValid && other.isValid)
+      Some(VersionInterval(newFrom, newTo, newFromIncluded, newToIncluded))
+        .filter(_.isValid)
+    else
+      None
   }
 
   /**

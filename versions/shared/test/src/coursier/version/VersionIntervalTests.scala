@@ -117,6 +117,29 @@ object VersionIntervalTests extends TestSuite {
           assert(itvm0 == Some(expected))
         }
       }
+      test("invalid") {
+        val invalid = Seq(
+          VersionInterval(None, None, true, true),                     // [,]
+          VersionInterval(None, Some(Version("2.0")), true, true),     // [,2.0]
+          VersionInterval(Some(Version("1.0")), None, true, true),     // [1.0,]
+          VersionInterval(Some(Version("2.0")), Some(Version("1.0")), true, true) // [2.0,1.0]
+        )
+        val others = Seq(
+          VersionInterval.zero,
+          VersionInterval(Some(Version("0.5")), Some(Version("3.0")), true, true),
+          VersionInterval(None, Some(Version("3.0")), false, true),
+          VersionInterval(Some(Version("0.5")), None, true, false)
+        )
+        for (itv <- invalid) {
+          assert(!itv.isValid)
+          assert(itv.merge(itv) == None)
+          for (other <- others) {
+            assert(other.isValid)
+            assert(itv.merge(other) == None)
+            assert(other.merge(itv) == None)
+          }
+        }
+      }
     }
 
     test("contains") {

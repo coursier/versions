@@ -98,6 +98,24 @@ object VersionConstraintTests extends TestSuite {
     }
 
     test("merge") {
+      test("invalid intervals are not healed") {
+        // invalid on their own...
+        for (s <- Seq("[,]", "[,2.0]", "[1.0,]"))
+          assert(VersionConstraint.merge(VersionConstraint(s)).isEmpty)
+        // ... and still invalid once merged with other constraints
+        val cases = Seq(
+          "[,]"    -> "1.0",
+          "[,2.0]" -> "[1.0,3.0]",
+          "[1.0,]" -> "[0.5,2.0]",
+          "[,2.0]" -> "(,3.0]",
+          "[1.0,]" -> "[0.5,)"
+        )
+        for ((invalid, other) <- cases) {
+          assert(VersionConstraint.merge(VersionConstraint(invalid), VersionConstraint(other)).isEmpty)
+          assert(VersionConstraint.merge(VersionConstraint(other), VersionConstraint(invalid)).isEmpty)
+        }
+      }
+
       test {
         val s0 = VersionConstraint.merge(
           VersionParse.versionConstraint("[1.0,3.2]"),
