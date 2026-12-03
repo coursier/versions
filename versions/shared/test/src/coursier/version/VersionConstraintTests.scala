@@ -110,7 +110,6 @@ object VersionConstraintTests extends TestSuite {
           VersionParse.versionConstraint("[1.0,3.2)"),
           VersionParse.versionConstraint("[3.0,4.0)"),
           VersionParse.versionConstraint("3.0")).get.generateString
-        pprint.err.log(c0)
         assert(c0 == "[3.0,3.2)&3.0")
       }
 
@@ -119,7 +118,6 @@ object VersionConstraintTests extends TestSuite {
           VersionParse.versionConstraint("[1.0,3.2)"),
           VersionParse.versionConstraint("[3.0,4.0)"),
           VersionParse.versionConstraint("3.1")).get.generateString
-        pprint.err.log(c0)
         assert(c0 == "[3.0,3.2)&3.1")
       }
 
@@ -128,7 +126,6 @@ object VersionConstraintTests extends TestSuite {
           VersionParse.versionConstraint("[1.0,3.2)"),
           VersionParse.versionConstraint("[3.0,4.0)"),
           VersionParse.versionConstraint("3.2"))
-        pprint.err.log(c0)
         assert(c0.isEmpty)
       }
 
@@ -137,7 +134,6 @@ object VersionConstraintTests extends TestSuite {
           VersionParse.versionConstraint("[1.0,3.2)"),
           VersionParse.versionConstraint("[3.0,4.0)"),
           VersionParse.versionConstraint("4.0"))
-        pprint.err.log(c0)
         assert(c0.isEmpty)
       }
 

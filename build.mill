@@ -27,7 +27,6 @@ object DepVersions {
 }
 
 object Deps {
-  def pprint = mvn"com.lihaoyi::pprint::0.9.6"
   def utest = mvn"com.lihaoyi::utest::0.8.9"
 }
 
@@ -219,7 +218,6 @@ trait VersionsJvm extends Versions {
 
   object test extends ScalaTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"
@@ -234,7 +232,6 @@ trait VersionsJs extends Versions with ScalaJSModule {
 
   object test extends ScalaJSTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"
@@ -266,7 +263,6 @@ trait VersionsNative extends Versions with ScalaNativeModule {
 
   object test extends ScalaNativeTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"
