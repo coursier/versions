@@ -2,6 +2,8 @@ package coursier.version
 
 import coursier.version.internal.Compatibility._
 
+import scala.annotation.nowarn
+
 /**
  *  Used internally by Resolver.
  *
@@ -305,6 +307,10 @@ object Version {
     case object Plus extends Separator
     case object None extends Separator
 
+    // Returns a Stream, deprecated since Scala 2.13. Kept as is for source and binary
+    // compatibility (changing it to LazyList would break both, and LazyList doesn't exist
+    // in Scala 2.12). Not deprecated itself, as there's no public alternative to it.
+    @nowarn("cat=deprecation")
     def apply(str: String): (Item, Stream[(Separator, Item)]) = {
       def helper(idx: Int): Stream[(Separator, Item)] =
         if (idx >= str.length) Stream()
