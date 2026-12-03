@@ -500,8 +500,13 @@ object VersionIntervalTests extends TestSuite {
       }
       test("empty") {
         val c0 = VersionInterval.empty.constraint
-        assert(c0.asString == "(,)")
+        assert(c0 == VersionConstraint.empty)
+        assert(c0.asString == "")
         assert(c0.interval == VersionInterval.empty)
+        // VersionInterval.empty contains no version, unlike the interval of (,), which contains
+        // all of them: their constraints shouldn't be equal
+        assert(c0 != VersionConstraint("(,)"))
+        assert(c0 == VersionConstraint.from(VersionInterval.empty, None, None))
       }
     }
   }

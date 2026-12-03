@@ -116,9 +116,16 @@ case class VersionInterval(
     if (from.exists(_.repr.isEmpty)) copy(from = None, fromIncluded = false)
     else this
 
+  /**
+    * A constraint with this interval
+    *
+    * [[VersionInterval.empty]] gives [[VersionConstraint.empty]], like
+    * [[VersionConstraint.from]] does. [[VersionInterval.zero]] gives it too, for compatibility's
+    * sake, although its interval contains all versions.
+    */
   def constraint: VersionConstraint =
     normalized match {
-      case VersionInterval.zero => VersionConstraint.empty
+      case VersionInterval.zero | VersionInterval.empty => VersionConstraint.empty
       case itv =>
         (itv.from, itv.to, itv.fromIncluded, itv.toIncluded) match {
           case (Some(version), None, true, false) =>
