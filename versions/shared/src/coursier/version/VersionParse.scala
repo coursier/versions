@@ -22,8 +22,9 @@ object VersionParse {
           if from.items.nonEmpty
           max = (if (delim.isEmpty) "." else delim) + "max"
           to <- version(prefix + max)
-          // the contrary would mean something went wrong in the loose substitution above
-          if from.items.init == to.items.dropRight(1).init
+          // to should be from followed by max, the contrary would mean something went wrong
+          // in the loose substitution above
+          if to.items.lastOption.contains(Version.Max) && to.items.init == from.items
         } yield VersionInterval(Some(from), Some(to), fromIncluded = true, toIncluded = true)
       case _ =>
         None
