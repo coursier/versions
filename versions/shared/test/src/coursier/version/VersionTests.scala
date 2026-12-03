@@ -782,6 +782,20 @@ object VersionTests extends TestSuite {
       assert(compare("1-beta", "1-pre") < 0)
       assert(compare("1-pre", "1-milestone") < 0)
     }
+
+    test("numberNext") {
+      assert(Version.Number(0).next == Version.Number(1))
+      assert(Version.Number(Int.MaxValue - 1).next == Version.Number(Int.MaxValue))
+      assert(Version.BigNumber(BigInt(Int.MaxValue)).next == Version.BigNumber(BigInt(Int.MaxValue) + 1))
+      // parsed numbers never get close to Int.MaxValue: 10 digits or more give a BigNumber
+      assert(Version("999999999").items == Vector(Version.Number(999999999)))
+      assert(Version("2147483647").items == Vector(Version.BigNumber(BigInt(Int.MaxValue))))
+      // used to silently wrap around to Int.MinValue
+      val overflow = scala.util.Try(Version.Number(Int.MaxValue).next)
+      assert(overflow.failed.toOption.exists(_.isInstanceOf[ArithmeticException]))
+      val overflow0 = scala.util.Try((Version.Number(Int.MaxValue): Version.Numeric).next)
+      assert(overflow0.failed.toOption.exists(_.isInstanceOf[ArithmeticException]))
+    }
   }
 
 }

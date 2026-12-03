@@ -154,7 +154,19 @@ object Version {
   }
   case class Number(value: Int) extends Numeric {
     val order = 0
-    def next: Number = Number(value + 1)
+
+    /**
+     * The number following this one
+     *
+     * Throws an `ArithmeticException` if `value` is `Int.MaxValue`, as the next number
+     * cannot be represented as a [[Number]]. Note that numbers parsed from version strings are
+     * always far below that limit (numbers with 10 digits or more are parsed as [[BigNumber]]).
+     */
+    def next: Number =
+      if (value == Int.MaxValue)
+        throw new ArithmeticException(s"Cannot compute the number following $value (Int overflow)")
+      else
+        Number(value + 1)
     def repr: String = value.toString
     override def compareToEmpty = value.compare(0)
     def withValue(value: Int): Number =
