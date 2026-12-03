@@ -20,13 +20,20 @@ sealed abstract class VersionConstraint extends Product with Serializable with O
   def compare(other: VersionConstraint): Int =
     compareKey.compareSemantic(other.compareKey)
 
+  /**
+   * Whether this constraint can be satisfied
+   *
+   * The interval must be valid, and the preferred version, if any, must not be above the
+   * interval's upper bound. A preferred version below the interval's lower bound is accepted:
+   * like in [[VersionConstraint.merge]], which drops such preferred versions, the lower bound
+   * takes precedence over it rather than conflicting with it.
+   */
   def isValid: Boolean =
     interval.isValid && preferred.forall { v =>
-      interval.contains(v) ||
-        interval.to.forall { to =>
-          val cmp = v.compareSemantic(to)
-          cmp < 0 || (cmp == 0 && interval.toIncluded)
-        }
+      interval.to.forall { to =>
+        val cmp = v.compareSemantic(to)
+        cmp < 0 || (cmp == 0 && interval.toIncluded)
+      }
     }
 
   def withLatest(latestOpt: Option[Latest]): VersionConstraint

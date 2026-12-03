@@ -242,6 +242,35 @@ object VersionConstraintTests extends TestSuite {
       }
     }
 
+    test("isValid") {
+      def constraint(interval: String, preferred: String) =
+        VersionConstraint.from(
+          VersionParse.versionInterval(interval).getOrElse(sys.error(s"Invalid interval $interval")),
+          Some(Version(preferred)),
+          None
+        )
+      test("preferredInInterval") {
+        assert(constraint("[2.0,3.0]", "2.0").isValid)
+        assert(constraint("[2.0,3.0]", "2.5").isValid)
+        assert(constraint("[2.0,3.0]", "3.0").isValid)
+        assert(constraint("[2.0,)", "4.0").isValid)
+      }
+      test("preferredAboveUpperBound") {
+        assert(!constraint("[2.0,3.0]", "3.1").isValid)
+        assert(!constraint("[2.0,3.0)", "3.0").isValid)
+        assert(!constraint("(,3.0)", "3.0").isValid)
+      }
+      test("preferredBelowLowerBound") {
+        // the lower bound takes precedence over the preferred version, no conflict
+        assert(constraint("[2.0,3.0]", "1.0").isValid)
+        assert(constraint("(2.0,3.0]", "2.0").isValid)
+        assert(constraint("[2.0,)", "1.0").isValid)
+      }
+      test("invalidInterval") {
+        assert(!VersionConstraint.from(VersionInterval(Some(Version("3.0")), Some(Version("2.0")), true, true), Some(Version("2.5")), None).isValid)
+      }
+    }
+
     test("relaxedMerge") {
       test {
         val s0 = VersionConstraint.relaxedMerge(
