@@ -341,6 +341,30 @@ object VersionConstraintTests extends TestSuite {
         assert(res != VersionConstraint("[3.0,4.0)"))
       }
 
+      test("orderIndependent") {
+        val constraints = Seq(
+          VersionConstraint("(,1.0)"),
+          VersionConstraint("(,3.0)"),
+          VersionConstraint("[2.0,4.0)")
+        )
+        val results = constraints.permutations
+          .map(l => VersionConstraint.relaxedMerge(l: _*).asString)
+          .toSet
+        assert(results == Set("[2.0,3.0)"))
+
+        val constraints0 = Seq(
+          VersionConstraint("latest.release"),
+          VersionConstraint("[2.0,1.0]"),
+          VersionConstraint("[1.0,2.0)"),
+          VersionConstraint("[3.0,4.0)"),
+          VersionConstraint("1.5")
+        )
+        val results0 = constraints0.permutations
+          .map(l => VersionConstraint.relaxedMerge(l: _*).asString)
+          .toSet
+        assert(results0 == Set("[3.0,4.0)&latest.release"))
+      }
+
       test("invalidConstraintsIgnored") {
         val res = VersionConstraint.relaxedMerge(
           VersionConstraint("[2.0,1.0]"),
