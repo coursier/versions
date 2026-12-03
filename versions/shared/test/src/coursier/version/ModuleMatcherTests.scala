@@ -76,5 +76,12 @@ object ModuleMatcherTests extends TestSuite {
       check(ModuleMatcher("a.b+[c]\\E(d)", "*"), "a.b+[c]\\E(d)", "n")
       checkNot(ModuleMatcher("a.b", "*"), "axb", "n")
     }
+
+    test("allAndAttributes") {
+      // A matcher only matches modules with exactly the attributes it has matchers for,
+      // including ModuleMatcher.all (unlike ModuleMatchers.all, that matches anything)
+      assert(!ModuleMatcher.all.matches("org", "name", Map("scalaVersion" -> "2.13")))
+      assert(ModuleMatchers.all.matches("org", "name", Map("scalaVersion" -> "2.13")))
+    }
   }
 }

@@ -64,6 +64,12 @@ object ModuleMatcher {
   def apply(organizationMatcher: String, nameMatcher: String): ModuleMatcher =
     new ModuleMatcher(organizationMatcher, nameMatcher)
 
+  /**
+    * Matches any organization and name, but only for modules without attributes
+    *
+    * Like any [[ModuleMatcher]], it only matches modules having exactly the attributes it has
+    * matchers for, that is none here. Use [[ModuleMatchers.all]] to match any module.
+    */
   def all: ModuleMatcher =
     ModuleMatcher("*", "*")
 
