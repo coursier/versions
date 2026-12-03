@@ -494,6 +494,25 @@ object VersionIntervalTests extends TestSuite {
         assert(c0.asString == "(,1.0]")
         assert(c0.interval == VersionInterval(None, Some(Version("1.0")), false, true))
       }
+      test("emptyVersionLowerBoundPreRelease") {
+        // the few versions below the empty one are excluded by an empty-version lower bound, but
+        // not by a missing one, which the constraint gets, like parsing its representation gives
+        val itv = VersionInterval(Some(Version("")), Some(Version("1.0")), true, true)
+        val c0 = itv.constraint
+        val parsed = VersionParse.versionConstraint(c0.asString)
+        for (v <- Seq("0-alpha", "0-SNAPSHOT", "rc").map(Version(_))) {
+          assert(v.compareSemantic(Version.zero) < 0)
+          assert(!itv.contains(v))
+          assert(c0.interval.contains(v))
+          assert(parsed.interval.contains(v))
+        }
+        for (v <- Seq("0", "0.1", "1.0-RC1", "1.0").map(Version(_))) {
+          assert(itv.contains(v))
+          assert(c0.interval.contains(v))
+        }
+        assert(!itv.contains(Version("1.1")))
+        assert(!c0.interval.contains(Version("1.1")))
+      }
       test("emptyVersionLowerBoundOnly") {
         assert(VersionInterval(Some(Version("")), None, true, false).constraint == VersionConstraint.empty)
         assert(VersionInterval(Some(Version("")), None, false, false).constraint == VersionConstraint.empty)

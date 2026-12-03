@@ -35,6 +35,13 @@ sealed abstract class VersionConstraint extends Product with Serializable with O
 object VersionConstraint {
   def apply(version: String): VersionConstraint =
     Lazy(version)
+  /**
+    * A constraint with the passed interval, preferred version and latest kind
+    *
+    * An empty-version lower bound of `interval` is made a missing one, as parsing the
+    * representation of the constraint would give. So the interval of the constraint contains the
+    * few versions below the empty one, like `0-alpha` or `0-SNAPSHOT`, even if `interval` doesn't.
+    */
   def from(interval: VersionInterval, preferred: Option[Version], latest: Option[Latest]): VersionConstraint = {
     val interval0 = interval.normalized
     Eager(

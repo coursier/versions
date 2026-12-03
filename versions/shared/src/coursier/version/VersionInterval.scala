@@ -111,6 +111,11 @@ case class VersionInterval(
     * constraints built from intervals can be told apart by their representation. The upper bound
     * is left as is, as an empty version there excludes about every version, unlike a missing one
     * (see [[VersionInterval.empty]]).
+    *
+    * This slightly widens the interval: the few versions below the empty one, like `0-alpha`,
+    * `0-SNAPSHOT` or `rc`, are not above an empty-version lower bound, but are above a missing
+    * one. That is intended, so that the interval agrees with its representation, and with what
+    * parsing it gives back.
     */
   private[version] def normalized: VersionInterval =
     if (from.exists(_.repr.isEmpty)) copy(from = None, fromIncluded = false)
@@ -122,6 +127,10 @@ case class VersionInterval(
     * [[VersionInterval.empty]] gives [[VersionConstraint.empty]], like
     * [[VersionConstraint.from]] does. [[VersionInterval.zero]] gives it too, for compatibility's
     * sake, although its interval contains all versions.
+    *
+    * An empty-version lower bound is made a missing one, as parsing the representation of the
+    * constraint would give. So the interval of the constraint contains the few versions below the
+    * empty one, like `0-alpha` or `0-SNAPSHOT`, even if this interval doesn't.
     */
   def constraint: VersionConstraint =
     normalized match {
