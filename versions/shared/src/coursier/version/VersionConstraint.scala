@@ -208,8 +208,9 @@ object VersionConstraint {
 
         val merged = mergeByTwo(h, t)
 
+        // Not using withLatest, which doesn't update asString
         if (merged.latest == latestOpt) merged
-        else merged.withLatest(latestOpt)
+        else from(merged.interval, merged.preferred, latestOpt)
     }
 
 

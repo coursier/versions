@@ -328,6 +328,18 @@ object VersionConstraintTests extends TestSuite {
           VersionParse.versionConstraint("2.8")).generateString
         assert(s0 == "[3.0,4.0)")
       }
+
+      test("latestInAsString") {
+        val res = VersionConstraint.relaxedMerge(
+          VersionConstraint("latest.release"),
+          VersionConstraint("[1.0,2.0)"),
+          VersionConstraint("[3.0,4.0)")
+        )
+        assert(res.latest == Some(Latest.Release))
+        assert(res.generateString == "[3.0,4.0)&latest.release")
+        assert(res.asString == res.generateString)
+        assert(res != VersionConstraint("[3.0,4.0)"))
+      }
     }
   }
 
