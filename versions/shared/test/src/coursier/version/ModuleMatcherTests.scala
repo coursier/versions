@@ -77,6 +77,18 @@ object ModuleMatcherTests extends TestSuite {
       checkNot(ModuleMatcher("a.b", "*"), "axb", "n")
     }
 
+    test("newlines") {
+      // `*` stands for any sequence of characters, line terminators included
+      // (the former regex-based implementation used `.*` without DOTALL)
+      check(ModuleMatcher.all, "org\nline2", "name")
+      check(ModuleMatcher.all, "org", "na\r\nme")
+      check(ModuleMatcher("org*", "*"), "org\n", "name")
+      check(ModuleMatcher("a*b", "*"), "a\n\nb", "name")
+      assert(ModuleMatcher("*", "*", Map("k" -> "*")).matches("org", "name", Map("k" -> "v\n")))
+      checkNot(ModuleMatcher("org", "*"), "org\n", "name")
+      checkNot(ModuleMatcher("a*b", "*"), "a\nc", "name")
+    }
+
     test("allAndAttributes") {
       // A matcher only matches modules with exactly the attributes it has matchers for,
       // including ModuleMatcher.all (unlike ModuleMatchers.all, that matches anything)
