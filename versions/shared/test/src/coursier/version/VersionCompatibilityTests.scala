@@ -520,6 +520,35 @@ object VersionCompatibilityTests extends TestSuite {
       }
     }
 
+    test("strict") {
+
+      implicit val compat = VersionCompatibility.Strict
+
+      test("same version") {
+        compatible("1.2.3", "1.2.3")
+        compatible("1.2.3-RC1", "1.2.3-RC1")
+      }
+      test("other version") {
+        incompatible("1.2.3", "1.2.4")
+        incompatible("1.2.3", "1.2.3-RC1")
+        incompatible("1.2.3-RC1", "1.2.3")
+        incompatible("1.2.3-RC1", "1.2.3-RC2")
+        incompatible("1.2.3", "1.2.3-SNAPSHOT")
+        incompatible("1.2.3", "1.2.3.1")
+      }
+      test("equivalent spellings") {
+        // same as the [1.0] interval
+        compatible("1.0", "1.0.0")
+        compatible("1.0.0", "1.0")
+        compatible("1.0", "1.0.Final")
+        compatible("1.0", "1.0-ga")
+        compatible("1.2+foo", "1.2+bar")
+        compatible("1.0", "1.0+foo")
+        for (version <- Seq("1.0", "1.0.0", "1.0.Final", "1.0+foo", "1.0.1", "1.0-RC1"))
+          assert(compat.isCompatible("[1.0]", version) == compat.isCompatible("1.0", version))
+      }
+    }
+
     test("interval constraints") {
       val compatibilities = Seq(
         VersionCompatibility.EarlySemVer,

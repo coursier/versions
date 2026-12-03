@@ -141,8 +141,10 @@ object VersionCompatibility {
   /**
     * Strict version compatibility.
     *
-    * A version has to be exactly the one of the constraint, or to be in its interval
-    * if it has one.
+    * A version has to be the one of the constraint, or to be in its interval if it has one.
+    *
+    * Versions are compared up to their spelling, like intervals compare them (see
+    * [[Version.compareSemantic]]): `1.0` accepts `1.0.0` and `1.0.Final`, like `[1.0]` does.
     */
   case object Strict extends VersionCompatibility {
     def isCompatible(constraint: String, version: String): Boolean =
@@ -150,7 +152,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          noIntervalAccepts(c, v)(_ == v)
+          noIntervalAccepts(c, v)(_.compareSemantic(v) == 0)
         else
           c.interval.contains(v)
       }

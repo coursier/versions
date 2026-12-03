@@ -458,8 +458,9 @@ val semVerCheck3 = VersionCompatibility.EarlySemVer.isCompatible("2.1.3", "1.2.4
 ```
 
 
-`Strict` doesn't allow for any difference between two versions, but a version only has to be in
-the interval of an interval constraint, like `1.2+` here:
+`Strict` doesn't allow for any difference between two versions (other than in their spelling,
+like `1.0` and `1.0.0`), but a version only has to be in the interval of an interval constraint,
+like `1.2+` here:
 ```scala
 val strictCheck1 = VersionCompatibility.Strict.isCompatible("1.2.0", "1.2.4")
 // strictCheck1: Boolean = false
