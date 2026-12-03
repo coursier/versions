@@ -32,7 +32,7 @@ sealed abstract class VersionConstraint extends Product with Serializable with O
   def generateString: String =
     VersionConstraint.generateString(interval, preferred, latest)
 
-  private lazy val compareKey = preferred.headOption.orElse(interval.from).getOrElse(Version.zero)
+  private lazy val compareKey = preferred.orElse(interval.from).getOrElse(Version.zero)
 
   /**
    * Orders constraints by their preferred version, or their interval's lower bound if they have
