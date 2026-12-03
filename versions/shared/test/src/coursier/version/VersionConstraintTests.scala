@@ -340,6 +340,30 @@ object VersionConstraintTests extends TestSuite {
         assert(res.asString == res.generateString)
         assert(res != VersionConstraint("[3.0,4.0)"))
       }
+
+      test("invalidConstraintsIgnored") {
+        val res = VersionConstraint.relaxedMerge(
+          VersionConstraint("[2.0,1.0]"),
+          VersionConstraint("[1.0,2.0]")
+        )
+        assert(res.asString == "[1.0,2.0]")
+        assert(res.isValid)
+
+        val res0 = VersionConstraint.relaxedMerge(
+          VersionConstraint("[1.0,2.0]"),
+          VersionConstraint("[2.0,1.0]")
+        )
+        assert(res0.asString == "[1.0,2.0]")
+      }
+
+      test("onlyInvalidConstraints") {
+        // nothing valid to pick from: keep giving the highest constraint
+        val res = VersionConstraint.relaxedMerge(
+          VersionConstraint("[2.0,1.0]"),
+          VersionConstraint("[4.0,3.0]")
+        )
+        assert(res.asString == "[4.0,3.0]")
+      }
     }
   }
 

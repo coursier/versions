@@ -181,11 +181,18 @@ object VersionConstraint {
     }
   }
 
-  // 1. sort constraints in ascending order.
-  // 2. from the right, merge them two-by-two with the merge method above
-  // 3. return the last successful merge
-  def relaxedMerge(constraints: VersionConstraint*): VersionConstraint =
-    constraints.toList.sorted.reverse match {
+  // 1. drop invalid constraints (unless all of them are invalid), that can't be satisfied
+  //    and would make the merges below fail (or be returned as is, if they sort highest)
+  // 2. sort constraints in ascending order.
+  // 3. from the right, merge them two-by-two with the merge method above
+  // 4. return the last successful merge
+  // The highest latest value of all input constraints is added to the result.
+  def relaxedMerge(constraints: VersionConstraint*): VersionConstraint = {
+    val validConstraints = {
+      val valid = constraints.filter(_.isValid)
+      if (valid.isEmpty) constraints else valid
+    }
+    validConstraints.toList.sorted.reverse match {
       case Nil      => VersionConstraint.empty
       case h :: Nil => h
       case h :: t   =>
@@ -212,6 +219,7 @@ object VersionConstraint {
         if (merged.latest == latestOpt) merged
         else from(merged.interval, merged.preferred, latestOpt)
     }
+  }
 
 
   private[version] def fromPreferred(input: String, version: Version): Eager =
