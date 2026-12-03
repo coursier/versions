@@ -2,8 +2,6 @@ package coursier.version
 
 import coursier.version.internal.Compatibility._
 
-import scala.annotation.tailrec
-
 /**
  *  Used internally by Resolver.
  *
@@ -438,42 +436,58 @@ object Version {
   // for example, 1-ga, and 1.0.0 comparison will be adjusted first to 1.0.0-ga and 1.0.0.
   def listCompare(first0: Vector[Item], second0: Vector[Item]): Int = {
     // Semver § 10: two versions that differ only in the build metadata, have the same precedence.
-    val first = first0.filterNot(isBuildMetadata)
-    val second = second0.filterNot(isBuildMetadata)
+    // Most versions have no build metadata: don't copy them in that case.
+    def withoutBuildMetadata(items: Vector[Item]): Vector[Item] =
+      if (items.exists(isBuildMetadata)) items.filterNot(isBuildMetadata)
+      else items
+    val first = withoutBuildMetadata(first0)
+    val second = withoutBuildMetadata(second0)
 
-    def padNum(xs: Vector[Item], original: Int, next: Int): Vector[Item] = {
-      val (before, after) = xs.splitAt(original)
-      before ++ Vector.fill(next - original)(empty) ++ after
-    }
-    val num1 = first.prefixLength(isNumericOrMinMax)
-    val num2 = second.prefixLength(isNumericOrMinMax)
-    (num1, num2) match {
-      case (x, y) if x == y =>
-        listCompare0(first, second)
-      case (x, y) if x > y  =>
-        listCompare0(first, padNum(second, y, x))
-      case (x, y) if x < y  =>
-        listCompare0(padNum(first, x, y), second)
-    }
+    // The shorter numeric prefix is padded with empty items up to the length of the longer one.
+    // Padding is virtual (see listCompare0), so that nothing gets allocated here.
+    val num1 = first.segmentLength(isNumericOrMinMax, 0)
+    val num2 = second.segmentLength(isNumericOrMinMax, 0)
+    val num = math.max(num1, num2)
+    listCompare0(first, num1, num - num1, second, num2, num - num2)
   }
 
-  @tailrec
-  private def listCompare0(first: Vector[Item], second: Vector[Item], idx: Int = 0): Int = {
-    val firstDone = idx >= first.length
-    val secondDone = idx >= second.length
-    if (firstDone && secondDone) 0
-    else if (firstDone) {
-      var i = idx
-      while (i < second.length && second(i).isEmpty) i += 1
-      if (i < second.length) -second(i).compareToEmpty else 0
-    } else if (secondDone) {
-      var i = idx
-      while (i < first.length && first(i).isEmpty) i += 1
-      if (i < first.length) first(i).compareToEmpty else 0
+  /**
+   * Compares `first` and `second`, as if `firstPad` (resp. `secondPad`) empty items were inserted
+   * in `first` (resp. `second`) at index `firstNum` (resp. `secondNum`).
+   */
+  private def listCompare0(
+    first: Vector[Item],
+    firstNum: Int,
+    firstPad: Int,
+    second: Vector[Item],
+    secondNum: Int,
+    secondPad: Int
+  ): Int = {
+    def itemAt(items: Vector[Item], num: Int, pad: Int, idx: Int): Item =
+      if (idx < num) items(idx)
+      else if (idx < num + pad) empty
+      else items(idx - pad)
+    def firstAt(idx: Int): Item = itemAt(first, firstNum, firstPad, idx)
+    def secondAt(idx: Int): Item = itemAt(second, secondNum, secondPad, idx)
+
+    val firstLen = first.length + firstPad
+    val secondLen = second.length + secondPad
+    val commonLen = math.min(firstLen, secondLen)
+
+    var idx = 0
+    var rel = 0
+    while (rel == 0 && idx < commonLen) {
+      rel = firstAt(idx).compare(secondAt(idx))
+      idx += 1
+    }
+
+    if (rel != 0) rel
+    else if (idx < secondLen) {
+      while (idx < secondLen && secondAt(idx).isEmpty) idx += 1
+      if (idx < secondLen) -secondAt(idx).compareToEmpty else 0
     } else {
-      val rel = first(idx).compare(second(idx))
-      if (rel == 0) listCompare0(first, second, idx + 1)
-      else rel
+      while (idx < firstLen && firstAt(idx).isEmpty) idx += 1
+      if (idx < firstLen) firstAt(idx).compareToEmpty else 0
     }
   }
 
