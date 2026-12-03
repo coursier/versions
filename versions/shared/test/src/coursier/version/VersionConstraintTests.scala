@@ -61,6 +61,21 @@ object VersionConstraintTests extends TestSuite {
       assert(c0.preferred.isEmpty)
       assert(!c0.interval.contains(Version("0")))
       assert(!c0.interval.contains(Version("1")))
+      // not even versions below the empty version
+      for (v <- Seq("0-SNAPSHOT", "0-alpha", "0.0.0-RC1", "alpha", "min"))
+        assert(!c0.interval.contains(Version(v)))
+    }
+
+    test("merge with empty") {
+      // the empty constraint contains no version, so merging it with others gives nothing, even
+      // if their versions are below the empty version
+      for (other <- Seq("0-SNAPSHOT", "1.0", "(,2.0)", "(,)", "[0-alpha,0-beta]", "latest.release")) {
+        assert(VersionConstraint.merge(VersionConstraint.empty, VersionConstraint(other)).isEmpty)
+        assert(VersionConstraint.merge(VersionConstraint(other), VersionConstraint.empty).isEmpty)
+      }
+      // merging it alone or with itself is unchanged
+      assert(VersionConstraint.merge(VersionConstraint.empty) == Some(VersionConstraint.empty))
+      assert(VersionConstraint.merge(VersionConstraint.empty, VersionConstraint("")) == Some(VersionConstraint.empty))
     }
 
     test("interval") {

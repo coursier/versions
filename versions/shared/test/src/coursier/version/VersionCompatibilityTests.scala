@@ -648,6 +648,19 @@ object VersionCompatibilityTests extends TestSuite {
         incompatible("[1.1,1.2)", "1.2.3")
       }
     }
+
+    test("empty constraint") {
+      // the empty constraint is compatible with no version, not even those below the empty
+      // version, like 0-SNAPSHOT
+      val compatibilities = Seq(
+        VersionCompatibility.Strict,
+        VersionCompatibility.EarlySemVer,
+        VersionCompatibility.SemVerSpec,
+        VersionCompatibility.PackVer
+      )
+      for (compat <- compatibilities; version <- Seq("0-SNAPSHOT", "0-alpha", "0.0.0-RC1", "0", "1.0"))
+        Predef.assert(!compat.isCompatible("", version), s"Expected '$version' not to be compatible with '' per $compat")
+    }
   }
 
 }

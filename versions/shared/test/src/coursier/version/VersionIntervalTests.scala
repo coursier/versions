@@ -117,6 +117,19 @@ object VersionIntervalTests extends TestSuite {
           assert(itvm0 == Some(expected))
         }
       }
+      test("empty") {
+        val others = Seq(
+          VersionInterval.zero,
+          VersionInterval.empty,
+          VersionInterval(None, Some(Version("2.0")), false, false),
+          VersionInterval(Some(Version("0-alpha")), Some(Version("0-beta")), true, true),
+          VersionInterval(None, Some(Version("0-SNAPSHOT")), false, true)
+        )
+        for (other <- others) {
+          assert(VersionInterval.empty.merge(other) == None)
+          assert(other.merge(VersionInterval.empty) == None)
+        }
+      }
       test("invalid") {
         val invalid = Seq(
           VersionInterval(None, None, true, true),                     // [,]
@@ -151,6 +164,14 @@ object VersionIntervalTests extends TestSuite {
       val v26 = Version("2.6")
       val v27 = Version("2.7")
       val v28 = Version("2.8")
+
+      test("empty") {
+        for (v <- Seq("0-SNAPSHOT", "0-alpha", "0.0.0-RC1", "alpha", "min", "", "0", "1.0"))
+          assert(!VersionInterval.empty.contains(Version(v)))
+        // the empty version is a real upper bound in other intervals
+        val itv = VersionInterval(Some(Version("alpha")), Some(Version.zero), false, false)
+        assert(itv.contains(Version("beta")))
+      }
 
       test("basic") {
         val itv = VersionParse.versionInterval("[2.2,)").get

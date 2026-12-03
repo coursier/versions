@@ -27,7 +27,14 @@ case class VersionInterval(
     fromToOrder.forall(x => x) && (from.nonEmpty || !fromIncluded) && (to.nonEmpty || !toIncluded)
   }
 
+  /**
+    * Whether `version` is in this interval
+    *
+    * Always `false` for [[VersionInterval.empty]], which contains no version, even though its
+    * upper bound (the empty version) is above a few versions, like `0-SNAPSHOT` or `0-alpha`.
+    */
   def contains(version: Version): Boolean = {
+    def isEmpty = this == VersionInterval.empty
     val fromCond =
       from.forall { from0 =>
         val cmp = from0.compareSemantic(version)
@@ -39,7 +46,7 @@ case class VersionInterval(
         cmp < 0 || cmp == 0 && toIncluded
       }
 
-    fromCond && toCond
+    !isEmpty && fromCond && toCond
   }
 
   def withFrom(from: Option[Version]): VersionInterval =
@@ -59,6 +66,8 @@ case class VersionInterval(
     *
     * Returns `None` if either interval is invalid (see [[isValid]]): merging must not turn an
     * invalid interval, like `[,1.0]` (an included missing bound), into a valid one.
+    *
+    * Returns `None` too if either interval is [[VersionInterval.empty]], which contains no version.
     */
   def merge(other: VersionInterval): Option[VersionInterval] = {
     val (newFrom, newFromIncluded) =
@@ -87,7 +96,8 @@ case class VersionInterval(
         case (None, None) => (None, false)
       }
 
-    if (isValid && other.isValid)
+    def isEmpty = this == VersionInterval.empty || other == VersionInterval.empty
+    if (isValid && other.isValid && !isEmpty)
       Some(VersionInterval(newFrom, newTo, newFromIncluded, newToIncluded))
         .filter(_.isValid)
     else
@@ -128,6 +138,16 @@ case class VersionInterval(
 }
 
 object VersionInterval {
+
+  /** The interval with no bounds, containing all versions */
   val zero = VersionInterval(None, None, fromIncluded = false, toIncluded = false)
+
+  /**
+    * The interval containing no version
+    *
+    * That's the interval of [[VersionConstraint.empty]]. [[VersionInterval.contains]] and
+    * [[VersionInterval.merge]] handle it specially, as its upper bound alone (the empty version)
+    * would let in the few versions below the empty one, like `0-SNAPSHOT` or `0-alpha`.
+    */
   val empty = VersionInterval(None, Some(Version.zero), fromIncluded = false, toIncluded = false)
 }
