@@ -30,25 +30,34 @@ object VersionCompatibility {
     *
     * Two kinds of items count as pre-releases:
     *   - pre-release qualifiers, wherever they appear (`1.2.3-RC1`, `2.13.0-M3`, `1.2.3.RC1`),
-    *   - plain literals right after a `-`, which is where semantic versioning puts
-    *     pre-releases (`1.0.0-preview`).
+    *   - plain literals anywhere after a `-`, which is where semantic versioning puts
+    *     pre-releases (`1.0.0-preview`, `1.0.0-0.preview`, `1.0.0-1preview`).
     *
     * Release qualifiers and plain literals in the fourth, dot-separated segment of a
     * Maven-style version are deliberately *not* pre-releases: `3.10.1.Final` and
-    * `9.4.25.v20191220` are releases.
+    * `9.4.25.v20191220` are releases. Neither are numbers after a `-`, that Maven treats
+    * as build numbers (`1.0.0-1`).
     */
+  @nowarn("cat=deprecation") // Version.Tokenizer.apply returns a Stream
   private def hasPreReleaseQualifier(version: Version): Boolean = {
-    val (first, rest) = Version.Tokenizer(version.repr)
     def preRelease(item: Version.Item, afterHyphen: Boolean): Boolean =
       item match {
         case t: Version.Tag =>
           if (t.isQualifier) t.isPreRelease else afterHyphen
         case _ => false
       }
-    preRelease(first, afterHyphen = false) ||
-    rest.exists {
-      case (sep, item) => preRelease(item, sep == Version.Tokenizer.Hyphen)
+    // Walks the tokens directly rather than through Tokenizer.apply, so that no (deprecated)
+    // Stream gets allocated, and stops at the first pre-release item.
+    val repr = version.repr
+    var token = Version.Tokenizer.firstToken(repr)
+    var seenHyphen = false
+    var found = preRelease(token.item, afterHyphen = false)
+    while (!found && token.end < repr.length) {
+      token = Version.Tokenizer.nextToken(repr, token.end)
+      seenHyphen = seenHyphen || token.separator == Version.Tokenizer.Hyphen
+      found = preRelease(token.item, seenHyphen)
     }
+    found
   }
 
   /**
@@ -94,6 +103,32 @@ object VersionCompatibility {
     !hasPreReleaseQualifier(version)
   }
 
+  /**
+    * Whether a constraint made only of a `latest.*` version (or of the Maven `RELEASE` / `LATEST`
+    * meta versions) accepts `version`.
+    *
+    * This matches the versions coursier picks such constraints from: any version for
+    * `latest.integration`, non-snapshot ones for `latest.release`, and stable ones for
+    * `latest.stable`.
+    */
+  private def latestAccepts(latest: Latest, version: Version): Boolean =
+    latest match {
+      case Latest.Integration => true
+      case Latest.Release => !version.repr.endsWith("SNAPSHOT")
+      case Latest.Stable => version.isStable
+    }
+
+  /**
+    * Whether the constraint `c`, that has no interval, accepts `version`.
+    *
+    * If `c` has a preferred version, `preferredAccepts` decides. Else, its `latest.*` part does.
+    */
+  private def noIntervalAccepts(c: VersionConstraint, version: Version)(
+    preferredAccepts: Version => Boolean
+  ): Boolean =
+    if (c.preferred.isEmpty) c.latest.exists(latestAccepts(_, version))
+    else c.preferred.exists(preferredAccepts)
+
   case object Default extends VersionCompatibility {
     def isCompatible(constraint: String, version: String): Boolean =
       PackVer.isCompatible(constraint, version)
@@ -111,8 +146,10 @@ object VersionCompatibility {
   /**
     * Strict version compatibility.
     *
-    * A version has to be exactly the one of the constraint, or to be in its interval
-    * if it has one.
+    * A version has to be the one of the constraint, or to be in its interval if it has one.
+    *
+    * Versions are compared up to their spelling, like intervals compare them (see
+    * [[Version.compareSemantic]]): `1.0` accepts `1.0.0` and `1.0.Final`, like `[1.0]` does.
     */
   case object Strict extends VersionCompatibility {
     def isCompatible(constraint: String, version: String): Boolean =
@@ -120,7 +157,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.contains(v)
+          noIntervalAccepts(c, v)(_.compareSemantic(v) == 0)
         else
           c.interval.contains(v)
       }
@@ -130,6 +167,9 @@ object VersionCompatibility {
 
   /**
     * Early Semantic Versioning version reconciliation.
+    *
+    * Deprecated alias of [[EarlySemVer]]. Unrelated to [[ConstraintReconciliation.SemVer]],
+    * which is not deprecated.
     */
   @deprecated("Use EarlySemVer or SemVerSpec instead. This will be removed in the future version.", "0.3.0")
   case object SemVer extends VersionCompatibility {
@@ -150,7 +190,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists { wanted =>
+          noIntervalAccepts(c, v) { wanted =>
             val toCompare = significativePartLength(v)
             isSemVerComparable(wanted, toCompare) &&
             sameSignificantPart(wanted, v, toCompare) &&
@@ -162,7 +202,7 @@ object VersionCompatibility {
     def minimumCompatibleVersion(version: String): String = {
       val v = Version(version)
       val toCompare = significativePartLength(v)
-      val candidateOpt = Some(v.items.take(toCompare))
+      val candidateOpt = Some(significantItems(v, toCompare))
         .filter(_.forall(_.isNumber))
         .map(_.collect { case n: Version.Numeric => n })
         .map(items => items.map(_.repr).mkString("."))
@@ -182,7 +222,7 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists { wanted =>
+          noIntervalAccepts(c, v) { wanted =>
             isSemVerComparable(wanted, 1) &&
             sameSignificantPart(wanted, v, 1) &&
             v.items.take(1).exists(!_.isEmpty) &&
@@ -208,13 +248,13 @@ object VersionCompatibility {
         val c = VersionParse.versionConstraint(constraint)
         val v = Version(version)
         if (c.interval == VersionInterval.zero)
-          c.preferred.exists(sameSignificantPart(_, v, 2))
+          noIntervalAccepts(c, v)(sameSignificantPart(_, v, 2))
         else
           c.interval.contains(v)
       }
     def minimumCompatibleVersion(version: String): String = {
       val v = Version(version)
-      val candidateOpt = Some(v.items.take(2))
+      val candidateOpt = Some(significantItems(v, 2))
         .filter(_.forall(_.isNumber))
         .map(_.collect { case n: Version.Numeric => n })
         .map(items => items.map(_.repr).mkString("."))

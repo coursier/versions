@@ -67,12 +67,27 @@ object ConstraintReconciliation {
     * `coursier.core.Resolution`. Actual semantic versioning checks are handled by
     * `coursier.params.rule.Strict` with field `semVer = true`, which is set up by
     * `coursier.Resolve` when a SemVer reconciliation is added to it.
+    *
+    * Not to be confused with the deprecated [[VersionCompatibility.SemVer]]: this
+    * reconciliation is not deprecated, and is unrelated to
+    * [[VersionCompatibility.EarlySemVer]] or [[VersionCompatibility.SemVerSpec]] (there are
+    * no `EarlySemVer` / `SemVerSpec` reconciliations). The compatibility rules it stands for
+    * are defined by coursier. Accordingly, `ConstraintReconciliation("semver")` returns
+    * this instance, whereas `VersionCompatibility("semver")` throws, and
+    * `ConstraintReconciliation(compatibility)` never returns it (it returns [[Default]] for
+    * all semantic versioning compatibilities).
     */
   case object SemVer extends ConstraintReconciliation {
     def reconcile(versions: Seq[VersionConstraint]): Option[VersionConstraint] =
       Default.reconcile(versions)
   }
 
+  /**
+   * Parses a [[ConstraintReconciliation]]: `default`, `relaxed`, `strict` or `semver`
+   *
+   * Unlike `VersionCompatibility("semver")`, which throws as `semver` is ambiguous there,
+   * `semver` is accepted here, and returns [[SemVer]].
+   */
   def apply(input: String): Option[ConstraintReconciliation] =
     input match {
       case "default" => Some(Default)

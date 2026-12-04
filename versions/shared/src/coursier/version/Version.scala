@@ -2,7 +2,7 @@ package coursier.version
 
 import coursier.version.internal.Compatibility._
 
-import scala.annotation.tailrec
+import scala.annotation.nowarn
 
 /**
  *  Used internally by Resolver.
@@ -11,12 +11,18 @@ import scala.annotation.tailrec
  */
 case class Version(repr: String) extends Ordered[Version] {
   def asString: String = repr
-  private var items0: Vector[Version.Item] = null
+  // Cached parsed items. @volatile ensures safe publication of the computed Vector to
+  // other threads, and the field is read only once per call, so that a racy second read
+  // can't return null. Concurrent computations are benign (same result, cheap to compute).
+  @volatile private var items0: Vector[Version.Item] = null
   def items: Vector[Version.Item] = {
-    // no need to guard against concurrent computations, this is not too expensive to compute
-    if (items0 == null)
-      items0 = Version.items(repr)
-    items0
+    val cached = items0
+    if (cached == null) {
+      val computed = Version.items(repr)
+      items0 = computed
+      computed
+    }
+    else cached
   }
   /**
    * Total order on versions, consistent with `equals` and `hashCode`.
@@ -64,11 +70,16 @@ case class Version(repr: String) extends Ordered[Version] {
     if (repr == other.repr) 0 // fast path
     else Version.listCompare(semanticItems, other.semanticItems)
 
-  private var semanticItems0: Vector[Version.Item] = null
+  // Same caching scheme as items0 above
+  @volatile private var semanticItems0: Vector[Version.Item] = null
   private def semanticItems: Vector[Version.Item] = {
-    if (semanticItems0 == null)
-      semanticItems0 = Version.semanticItems(items)
-    semanticItems0
+    val cached = semanticItems0
+    if (cached == null) {
+      val computed = Version.semanticItems(items)
+      semanticItems0 = computed
+      computed
+    }
+    else cached
   }
   def isEmpty = items.forall(_.isEmpty)
 
@@ -78,10 +89,27 @@ case class Version(repr: String) extends Ordered[Version] {
   // SNAPSHOT versions, in any case, are unstable as snapshot isn't a release qualifier.
   lazy val isStable: Boolean =
     (!repr.exists(_.isLetter) || lettersAreReleaseQualifiers) &&
-    repr
-      // the separators of the tokenizer
-      .split(Array('.', '-', '_', '+'))
-      .forall(_.lengthCompare(5) <= 0)
+    !hasSegmentLongerThan5
+
+  // Whether repr has more than 5 consecutive chars that aren't separators of the tokenizer.
+  // Same as repr.split(Array('.', '-', '_', '+')).exists(_.length > 5), without the regex
+  // that split builds and compiles on each call.
+  private def hasSegmentLongerThan5: Boolean = {
+    var run = 0
+    var i = 0
+    while (i < repr.length) {
+      val c = repr.charAt(i)
+      if (c == '.' || c == '-' || c == '_' || c == '+')
+        run = 0
+      else {
+        run += 1
+        if (run > 5)
+          return true
+      }
+      i += 1
+    }
+    false
+  }
 
   // Whether the letters of this version all come from the release qualifiers following its
   // leading number, like the Final of 3.10.1.Final.
@@ -143,7 +171,19 @@ object Version {
   }
   case class Number(value: Int) extends Numeric {
     val order = 0
-    def next: Number = Number(value + 1)
+
+    /**
+     * The number following this one
+     *
+     * Throws an `ArithmeticException` if `value` is `Int.MaxValue`, as the next number
+     * cannot be represented as a [[Number]]. Note that numbers parsed from version strings are
+     * always far below that limit (numbers with 10 digits or more are parsed as [[BigNumber]]).
+     */
+    def next: Number =
+      if (value == Int.MaxValue)
+        throw new ArithmeticException(s"Cannot compute the number following $value (Int overflow)")
+      else
+        Number(value + 1)
     def repr: String = value.toString
     override def compareToEmpty = value.compare(0)
     def withValue(value: Int): Number =
@@ -267,6 +307,10 @@ object Version {
     case object Plus extends Separator
     case object None extends Separator
 
+    // Returns a Stream, deprecated since Scala 2.13. Kept as is for source and binary
+    // compatibility (changing it to LazyList would break both, and LazyList doesn't exist
+    // in Scala 2.12). Not deprecated itself, as there's no public alternative to it.
+    @nowarn("cat=deprecation")
     def apply(str: String): (Item, Stream[(Separator, Item)]) = {
       def helper(idx: Int): Stream[(Separator, Item)] =
         if (idx >= str.length) Stream()
@@ -308,6 +352,8 @@ object Version {
       else {
         val c = str.charAt(start)
         var end = start + 1
+        // isDigit accepts any Unicode decimal digit (Arabic-Indic, fullwidth, …), not only
+        // ASCII ones: they're parsed as numbers, consistently across JVM, JS and Native
         if (c.isDigit) {
           while (end < len && str.charAt(end).isDigit)
             end += 1
@@ -396,42 +442,58 @@ object Version {
   // for example, 1-ga, and 1.0.0 comparison will be adjusted first to 1.0.0-ga and 1.0.0.
   def listCompare(first0: Vector[Item], second0: Vector[Item]): Int = {
     // Semver § 10: two versions that differ only in the build metadata, have the same precedence.
-    val first = first0.filterNot(isBuildMetadata)
-    val second = second0.filterNot(isBuildMetadata)
+    // Most versions have no build metadata: don't copy them in that case.
+    def withoutBuildMetadata(items: Vector[Item]): Vector[Item] =
+      if (items.exists(isBuildMetadata)) items.filterNot(isBuildMetadata)
+      else items
+    val first = withoutBuildMetadata(first0)
+    val second = withoutBuildMetadata(second0)
 
-    def padNum(xs: Vector[Item], original: Int, next: Int): Vector[Item] = {
-      val (before, after) = xs.splitAt(original)
-      before ++ Vector.fill(next - original)(empty) ++ after
-    }
-    val num1 = first.prefixLength(isNumericOrMinMax)
-    val num2 = second.prefixLength(isNumericOrMinMax)
-    (num1, num2) match {
-      case (x, y) if x == y =>
-        listCompare0(first, second)
-      case (x, y) if x > y  =>
-        listCompare0(first, padNum(second, y, x))
-      case (x, y) if x < y  =>
-        listCompare0(padNum(first, x, y), second)
-    }
+    // The shorter numeric prefix is padded with empty items up to the length of the longer one.
+    // Padding is virtual (see listCompare0), so that nothing gets allocated here.
+    val num1 = first.segmentLength(isNumericOrMinMax, 0)
+    val num2 = second.segmentLength(isNumericOrMinMax, 0)
+    val num = math.max(num1, num2)
+    listCompare0(first, num1, num - num1, second, num2, num - num2)
   }
 
-  @tailrec
-  private def listCompare0(first: Vector[Item], second: Vector[Item], idx: Int = 0): Int = {
-    val firstDone = idx >= first.length
-    val secondDone = idx >= second.length
-    if (firstDone && secondDone) 0
-    else if (firstDone) {
-      var i = idx
-      while (i < second.length && second(i).isEmpty) i += 1
-      if (i < second.length) -second(i).compareToEmpty else 0
-    } else if (secondDone) {
-      var i = idx
-      while (i < first.length && first(i).isEmpty) i += 1
-      if (i < first.length) first(i).compareToEmpty else 0
+  /**
+   * Compares `first` and `second`, as if `firstPad` (resp. `secondPad`) empty items were inserted
+   * in `first` (resp. `second`) at index `firstNum` (resp. `secondNum`).
+   */
+  private def listCompare0(
+    first: Vector[Item],
+    firstNum: Int,
+    firstPad: Int,
+    second: Vector[Item],
+    secondNum: Int,
+    secondPad: Int
+  ): Int = {
+    def itemAt(items: Vector[Item], num: Int, pad: Int, idx: Int): Item =
+      if (idx < num) items(idx)
+      else if (idx < num + pad) empty
+      else items(idx - pad)
+    def firstAt(idx: Int): Item = itemAt(first, firstNum, firstPad, idx)
+    def secondAt(idx: Int): Item = itemAt(second, secondNum, secondPad, idx)
+
+    val firstLen = first.length + firstPad
+    val secondLen = second.length + secondPad
+    val commonLen = math.min(firstLen, secondLen)
+
+    var idx = 0
+    var rel = 0
+    while (rel == 0 && idx < commonLen) {
+      rel = firstAt(idx).compare(secondAt(idx))
+      idx += 1
+    }
+
+    if (rel != 0) rel
+    else if (idx < secondLen) {
+      while (idx < secondLen && secondAt(idx).isEmpty) idx += 1
+      if (idx < secondLen) -secondAt(idx).compareToEmpty else 0
     } else {
-      val rel = first(idx).compare(second(idx))
-      if (rel == 0) listCompare0(first, second, idx + 1)
-      else rel
+      while (idx < firstLen && firstAt(idx).isEmpty) idx += 1
+      if (idx < firstLen) firstAt(idx).compareToEmpty else 0
     }
   }
 

@@ -24,7 +24,7 @@ case class ModuleMatcher(
   def this(organizationMatcher: String, nameMatcher: String) =
     this(organizationMatcher, nameMatcher, Map.empty)
 
-  import ModuleMatcher.blobToPattern
+  import ModuleMatcher.{blobToPattern, globMatches}
 
   lazy val orgPattern = blobToPattern(organizationMatcher)
   lazy val namePattern = blobToPattern(nameMatcher)
@@ -40,12 +40,13 @@ case class ModuleMatcher(
     matches(organization, name, Map.empty)
 
   def matches(organization: String, name: String, attributes: Map[String, String]): Boolean =
-    orgPattern.pattern.matcher(organization).matches() &&
-      namePattern.pattern.matcher(name).matches() &&
-      attributes.keySet == attributesPattern.keySet &&
-      attributesPattern.forall {
-        case (k, p) =>
-          attributes.get(k).exists(p.pattern.matcher(_).matches())
+    globMatches(organizationMatcher, organization) &&
+      globMatches(nameMatcher, name) &&
+      // same size + every matcher key present <=> same key sets, without allocating key sets
+      attributes.size == attributeMatchers.size &&
+      attributeMatchers.forall {
+        case (k, glob) =>
+          attributes.get(k).exists(globMatches(glob, _))
       }
 
   def withOrganizationMatcher(organizationMatcher: String): ModuleMatcher =
@@ -64,8 +65,49 @@ object ModuleMatcher {
   def apply(organizationMatcher: String, nameMatcher: String): ModuleMatcher =
     new ModuleMatcher(organizationMatcher, nameMatcher)
 
+  /**
+    * Matches any organization and name, but only for modules without attributes
+    *
+    * Like any [[ModuleMatcher]], it only matches modules having exactly the attributes it has
+    * matchers for, that is none here. Use [[ModuleMatchers.all]] to match any module.
+    */
   def all: ModuleMatcher =
     ModuleMatcher("*", "*")
+
+  /**
+    * Checks whether `s` matches `glob`, in which `*` stands for any sequence of characters
+    *
+    * Unlike a regex-based approach, this never backtracks more than once per character of `s`
+    * for each `*` (O(glob.length * s.length) in the worst case, typically linear), so that
+    * expressions with many wildcards can't make matching hang.
+    */
+  private def globMatches(glob: String, s: String): Boolean = {
+    var g         = 0  // position in glob
+    var i         = 0  // position in s
+    var starIdx   = -1 // position in glob of the last '*' seen
+    var starMatch = 0  // position in s where the last '*' started matching
+    while (i < s.length)
+      if (g < glob.length && glob.charAt(g) == '*') {
+        starIdx = g
+        starMatch = i
+        g += 1
+      }
+      else if (g < glob.length && glob.charAt(g) == s.charAt(i)) {
+        g += 1
+        i += 1
+      }
+      else if (starIdx >= 0) {
+        // let the last '*' consume one more character, and retry from there
+        g = starIdx + 1
+        starMatch += 1
+        i = starMatch
+      }
+      else
+        return false
+    while (g < glob.length && glob.charAt(g) == '*')
+      g += 1
+    g == glob.length
+  }
 
   @tailrec
   private def blobToPattern(s: String, b: StringBuilder = new StringBuilder): Regex =

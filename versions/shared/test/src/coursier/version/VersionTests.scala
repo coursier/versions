@@ -100,7 +100,7 @@ object VersionTests extends TestSuite {
     }
 
     // Adapted from aether-core/aether-util/src/test/java/org/eclipse/aether/util/version/GenericVersionTest.java
-    // Only one test doesn't pass (see FIXME below)
+    // (its caseInsensitiveOrderingOfQualifiersIsLocaleIndependent test lives in the JVM-only VersionTokenizerLocaleTests)
 
     test("emptyVersion") {
       assert(compare("0", "" ) == 0)
@@ -480,19 +480,6 @@ object VersionTests extends TestSuite {
       assert(increasing( "1.0-RC1", "1.0", "1.0a", "1.0-MF", "1.0-X1", "2.0", "2.0.2"))
     }
 
-
-//    test("caseInsensitiveOrderingOfQualifiersIsLocaleIndependent") {
-//      import java.util.Locale
-//      val orig = Locale.getDefault
-//      try {
-//        for ( locale <- Seq(Locale.ENGLISH, new Locale( "tr" )) ) {
-//          Locale.setDefault( locale )
-//          assert(compare("1-abcdefghijklmnopqrstuvwxyz", "1-ABCDEFGHIJKLMNOPQRSTUVWXYZ" ) == 0)
-//        }
-//      }
-//      finally Locale.setDefault( orig )
-//    }
-
     test("specialStartChar") {
       val items = Version("[1.2.0]").items
       val expectedItems = Seq(Version.Tag("["), Version.Number(1), Version.Number(2), Version.Number(0), Version.Tag("]"))
@@ -694,6 +681,28 @@ object VersionTests extends TestSuite {
       assert(!Version("1.2.3+123456").isStable)
       assert(!Version("1.2.3.Final+20200101").isStable)
       assert(!Version("1.0.0+3-12345678").isStable)
+      assert(!Version("123456").isStable)
+      assert(!Version("123456.1").isStable)
+      assert(!Version("1..123456").isStable)
+      assert(!Version("1.2.3.Final.123456").isStable)
+
+      // segments of at most 5 chars
+      assert(Version("12345").isStable)
+      assert(Version("12345.12345-12345_12345+12345").isStable)
+      assert(Version("1.2.3.Final.12345").isStable)
+      assert(Version("1..2--3__4++5").isStable)
+      assert(Version("1.2.3.").isStable)
+      assert(Version(".12345").isStable)
+      assert(Version("").isStable)
+
+      // same as splitting on the separators of the tokenizer, like isStable used to do
+      val rnd = new scala.util.Random(42)
+      val alphabet = "0123456789.-_+"
+      for (_ <- 1 to 10000) {
+        val repr     = Seq.fill(rnd.nextInt(16))(alphabet(rnd.nextInt(alphabet.length))).mkString
+        val expected = repr.split(Array('.', '-', '_', '+')).forall(_.lengthCompare(5) <= 0)
+        assert(Version(repr).isStable == expected)
+      }
 
       // build metadata
       assert(!Version("1.2.3+build").isStable)
@@ -781,6 +790,20 @@ object VersionTests extends TestSuite {
       assert(compare("1-dev", "1-alpha") < 0)
       assert(compare("1-beta", "1-pre") < 0)
       assert(compare("1-pre", "1-milestone") < 0)
+    }
+
+    test("numberNext") {
+      assert(Version.Number(0).next == Version.Number(1))
+      assert(Version.Number(Int.MaxValue - 1).next == Version.Number(Int.MaxValue))
+      assert(Version.BigNumber(BigInt(Int.MaxValue)).next == Version.BigNumber(BigInt(Int.MaxValue) + 1))
+      // parsed numbers never get close to Int.MaxValue: 10 digits or more give a BigNumber
+      assert(Version("999999999").items == Vector(Version.Number(999999999)))
+      assert(Version("2147483647").items == Vector(Version.BigNumber(BigInt(Int.MaxValue))))
+      // used to silently wrap around to Int.MinValue
+      val overflow = scala.util.Try(Version.Number(Int.MaxValue).next)
+      assert(overflow.failed.toOption.exists(_.isInstanceOf[ArithmeticException]))
+      val overflow0 = scala.util.Try((Version.Number(Int.MaxValue): Version.Numeric).next)
+      assert(overflow0.failed.toOption.exists(_.isInstanceOf[ArithmeticException]))
     }
   }
 

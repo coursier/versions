@@ -27,22 +27,24 @@ object DepVersions {
 }
 
 object Deps {
-  def macroParadise = mvn"org.scalamacros:::paradise:2.1.1"
-  def pprint = mvn"com.lihaoyi::pprint::0.9.6"
   def utest = mvn"com.lihaoyi::utest::0.8.9"
 }
 
 trait VersionsMima extends Mima with PublishModule {
   def mimaPreviousVersions: T[Seq[String]] = Task.Input {
-    val current = os.proc("git", "describe", "--tags", "--match", "v*")
-      .call(cwd = BuildCtx.workspaceRoot)
-      .out.trim()
+    val tags = VersionsPublishModule.gitOutput("tag", "--list", "v*")
+    // Without any v* tag (shallow clone, tags not fetched, …), there would be nothing
+    // to check binary compatibility against, and MiMa would silently report no issue
+    if (tags.isEmpty)
+      Task.fail(
+        "No v* git tag found, cannot compute the versions to check binary compatibility against " +
+          "(fetch tags with 'git fetch --tags', or un-shallow the clone with 'git fetch --unshallow --tags')"
+      )
+    // Tags on HEAD are the version being released, not a previous one
+    val current = VersionsPublishModule.gitOutput("tag", "--points-at", "HEAD", "--list", "v*").toSet
     val cutOff = coursier.version.Version("0.4.0")
-    os.proc("git", "tag", "-l")
-      .call(cwd = BuildCtx.workspaceRoot)
-      .out.lines()
-      .filter(_ != current)
-      .filter(_.startsWith("v"))
+    tags
+      .filterNot(current)
       .map(_.stripPrefix("v"))
       .map(coursier.version.Version(_))
       .filter(_ > cutOff)
@@ -80,7 +82,7 @@ trait VersionsPublishModule extends PublishModule with VersionsMima {
 }
 
 object VersionsPublishModule {
-  private def gitOutput(args: String*) =
+  def gitOutput(args: String*): Seq[String] =
     os.proc("git", args)
       .call(cwd = BuildCtx.workspaceRoot, check = false, stderr = os.Pipe)
       .out
@@ -151,13 +153,6 @@ trait Versions extends Cross.Module[String] with ScalaModule with VersionsPublis
     } else
       artifacts
   }
-  def scalacPluginMvnDeps = Task {
-    val sv = scalaVersion()
-    val scala212Plugins =
-      if (sv.startsWith("2.12.")) Seq(Deps.macroParadise)
-      else Nil
-    super.scalacPluginMvnDeps() ++ scala212Plugins
-  }
   def scalacOptions = Task {
     super.scalacOptions() ++ Seq(
       "-deprecation",
@@ -223,7 +218,6 @@ trait VersionsJvm extends Versions {
 
   object test extends ScalaTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"
@@ -238,7 +232,6 @@ trait VersionsJs extends Versions with ScalaJSModule {
 
   object test extends ScalaJSTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"
@@ -270,7 +263,6 @@ trait VersionsNative extends Versions with ScalaNativeModule {
 
   object test extends ScalaNativeTests {
     def mvnDeps = super.mvnDeps() ++ Seq(
-      Deps.pprint,
       Deps.utest
     )
     def testFramework = "utest.runner.Framework"

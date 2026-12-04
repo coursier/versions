@@ -64,6 +64,30 @@ object PreviousTests extends TestSuite {
     test {
       checkEmpty("0.0.0+3-70919203-SNAPSHOT")
     }
+    test("all-zero previous versions") {
+      checkEmpty("0.0.1")
+      checkEmpty("0.0.1-RC1")
+      checkEmpty("0.1")
+      checkEmpty("0.0.0+3")
+      check("0.0.2", "0.0.1")
+      check("0.1.1", "0.1.0")
+      check("1.0.1", "1.0.0")
+    }
+    test("pre-release before build metadata") {
+      checkEmpty("1.2.3.RC1+4")
+      checkEmpty("1.2.3.SNAPSHOT+4")
+      checkEmpty("1.2.3a1+4")
+      check("1.2.3-RC1+4", "1.2.2")
+    }
+    test("release qualifiers before build metadata") {
+      check("1.2.3.Final+4", "1.2.3.Final")
+      check("1.2.3.GA+4-abcdef", "1.2.3.GA")
+    }
+    test("malformed versions") {
+      checkEmpty("foo1+bar")
+      checkEmpty("0.0.\u0660+1")
+      checkEmpty("1.\u0662")
+    }
   }
 
 }
