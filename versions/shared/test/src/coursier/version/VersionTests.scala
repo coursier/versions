@@ -713,6 +713,43 @@ object VersionTests extends TestSuite {
       assert(Version("1.2.3-!").isStable)
     }
 
+    test("isSnapshot") {
+      // SNAPSHOT suffix
+      assert(Version("SNAPSHOT").isSnapshot)
+      assert(Version("1.2.3-SNAPSHOT").isSnapshot)
+      assert(Version("1.2.3.SNAPSHOT").isSnapshot)
+      assert(Version("1.2.3-RC1-SNAPSHOT").isSnapshot)
+      assert(Version("0.1.0+3-70919203-SNAPSHOT").isSnapshot)
+
+      // timestamped snapshots
+      assert(Version("20260101.120000-1").isSnapshot)
+      assert(Version("1.2.3-20260101.120000-1").isSnapshot)
+      assert(Version("1.2.3-20260101.120000-42").isSnapshot)
+      assert(Version("1.2.3-RC1-20260101.120000-1").isSnapshot)
+
+      // non-snapshots
+      assert(!Version("").isSnapshot)
+      assert(!Version("1.2.3").isSnapshot)
+      assert(!Version("1.2.3-RC1").isSnapshot)
+      assert(!Version("1.2.3-M1").isSnapshot)
+      assert(!Version("1.2.3.Final").isSnapshot)
+
+      // case-sensitive and suffix-only
+      assert(!Version("1.2.3-snapshot").isSnapshot)
+      assert(!Version("1.2.3-Snapshot").isSnapshot)
+      assert(!Version("1.2.3-SNAPSHOT.1").isSnapshot)
+      assert(!Version("1.2.3-SNAPSHOT+4").isSnapshot)
+
+      // malformed or non-matching timestamps
+      assert(!Version("1.2.3-20260101.120000").isSnapshot)
+      assert(!Version("1.2.3-20260101.120000-").isSnapshot)
+      assert(!Version("1.2.3-2026010.120000-1").isSnapshot)
+      assert(!Version("1.2.3-20260101.12000-1").isSnapshot)
+      assert(!Version("1.2.3.20260101.120000-1").isSnapshot)
+      assert(!Version("1.2.3-20260101.120000-1-extra").isSnapshot)
+      assert(!Version("1.2.3-20260101.120000-1a").isSnapshot)
+    }
+
     // All the examples from
     // https://get-coursier.io/docs/other-version-handling.html#ordering
     test("orderingDocExamples") {

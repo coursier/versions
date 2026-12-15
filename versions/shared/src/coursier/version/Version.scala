@@ -75,6 +75,14 @@ case class Version(repr: String) extends Ordered[Version] {
   def withRepr(repr: String): Version =
     copy(repr = repr)
 
+  /**
+   * Whether this version is a snapshot version, either ending with `SNAPSHOT` (e.g.
+   * `1.2.3-SNAPSHOT`) or carrying a Maven snapshot timestamp (e.g. `1.2.3-20260101.120000-1`).
+   */
+  def isSnapshot: Boolean =
+    repr.endsWith("SNAPSHOT") ||
+    (repr.length >= 17 && Version.snapshotTimestamp.pattern.matcher(repr).matches())
+
   // SNAPSHOT versions, in any case, are unstable as snapshot isn't a release qualifier.
   lazy val isStable: Boolean =
     (!repr.exists(_.isLetter) || lettersAreReleaseQualifiers) &&
@@ -99,6 +107,8 @@ case class Version(repr: String) extends Ordered[Version] {
 }
 
 object Version {
+
+  private val snapshotTimestamp = "(.*-)?[0-9]{8}\\.[0-9]{6}-[0-9]+".r
 
   private val zero0 = Version("")
 
