@@ -10,8 +10,9 @@ object VersionParse {
     else Some(Version(trimmed))
   }
 
-  // matches revisions with a '+' appended, e.g. "1.2.+", "1.2+" or "1.2.3-+"
-  private val latestSubRevision = "(.*[^.-])([.-]?)[+]".r
+  // matches revisions with a '+' appended, e.g. "1.2.+", "1.2+", "1.2.3-+" or "1.2_+"
+  // ('_' is a separator, like '.' and '-', see Version.Tokenizer)
+  private val latestSubRevision = "(.*[^._-])([._-]?)[+]".r
 
   def ivyLatestSubRevisionInterval(s: String): Option[VersionInterval] =
     s match {
@@ -21,8 +22,9 @@ object VersionParse {
           if from.items.nonEmpty
           max = (if (delim.isEmpty) "." else delim) + "max"
           to <- version(prefix + max)
-          // the contrary would mean something went wrong in the loose substitution above
-          if from.items.init == to.items.dropRight(1).init
+          // to should be from followed by max, the contrary would mean something went wrong
+          // in the loose substitution above
+          if to.items.lastOption.contains(Version.Max) && to.items.init == from.items
         } yield VersionInterval(Some(from), Some(to), fromIncluded = true, toIncluded = true)
       case _ =>
         None
@@ -41,9 +43,9 @@ object VersionParse {
         for {
           from <- if (strFrom.isEmpty) Some(None) else version(strFrom).map(Some(_))
           to <- if (strTo.isEmpty) Some(None) else version(strTo).map(Some(_))
-        } yield VersionInterval(from.filterNot(_.isEmpty), to.filterNot(_.isEmpty), from.forall(!_.isEmpty) && fromIncluded, toIncluded)
+        } yield VersionInterval(from, to, fromIncluded, toIncluded)
       } else if (s.nonEmpty && fromIncluded && toIncluded)
-        for (v <- version(s) if !v.isEmpty)
+        for (v <- version(s))
           yield VersionInterval(Some(v), Some(v), fromIncluded, toIncluded)
       else
         None
@@ -60,34 +62,45 @@ object VersionParse {
   private def isIntervalStart(c: Char): Boolean = c == '[' || c == '('
   private def isIntervalEnd(c: Char): Boolean = c == ']' || c == ')'
 
-  /** Index of the first char of the last interval of `s`, that is the index right after the last
-    * ',' preceded by ']' or ')' and followed by '[' or '(' - `0` if there's no such ','.
-    */
-  private def lastIntervalStart(s: String): Int = {
-    var idx = s.length - 2
-    var res = 0
-    while (idx >= 1 && res == 0) {
-      if (s.charAt(idx) == ',' && isIntervalEnd(s.charAt(idx - 1)) && isIntervalStart(s.charAt(idx + 1)))
-        res = idx + 1
-      idx -= 1
-    }
-    res
-  }
-
   /**
    * Parses comma-separated intervals, like `[1.0,1.2),[1.3,)`, retaining only the last one
+   *
+   * Whitespace is accepted around the commas separating intervals, like in `[1.0,1.2), [1.3,)`.
+   * Every interval must be valid syntax-wise, and nothing else than intervals and
+   * separating commas is accepted, otherwise `None` is returned.
    */
   def multiVersionInterval(s: String): Option[VersionInterval] = {
 
     // TODO Use a full-fledged (fastparsed-based) parser for this and versionInterval above
 
-    val openCount = s.count(isIntervalStart)
-    val closeCount = s.count(isIntervalEnd)
+    def skipWhitespace(idx: Int): Int = {
+      var idx0 = idx
+      while (idx0 < s.length && s.charAt(idx0).isWhitespace)
+        idx0 += 1
+      idx0
+    }
 
-    if (openCount == closeCount && openCount >= 1)
-      versionInterval(s.substring(lastIntervalStart(s)))
-    else
-      None
+    // idx: index of the start of an interval
+    @annotation.tailrec
+    def loop(idx: Int): Option[VersionInterval] =
+      if (idx >= s.length || !isIntervalStart(s.charAt(idx))) None
+      else {
+        var endIdx = idx + 1
+        while (endIdx < s.length && !isIntervalEnd(s.charAt(endIdx)))
+          endIdx += 1
+        if (endIdx >= s.length) None
+        else
+          versionInterval(s.substring(idx, endIdx + 1)) match {
+            case None => None
+            case res @ Some(_) =>
+              val nextIdx = skipWhitespace(endIdx + 1)
+              if (nextIdx >= s.length) res
+              else if (s.charAt(nextIdx) == ',') loop(skipWhitespace(nextIdx + 1))
+              else None
+          }
+      }
+
+    loop(0)
   }
 
   def versionConstraint(s: String): VersionConstraint =
