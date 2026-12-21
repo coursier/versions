@@ -750,6 +750,34 @@ object VersionTests extends TestSuite {
       assert(!Version("1.2.3-20260101.120000-1a").isSnapshot)
     }
 
+    test("isSnapshotTimestamp") {
+      // timestamped snapshots
+      assert(Version("20260101.120000-1").isSnapshotTimestamp)
+      assert(Version("1.2.3-20260101.120000-1").isSnapshotTimestamp)
+      assert(Version("1.2.3-20260101.120000-42").isSnapshotTimestamp)
+      assert(Version("1.2.3-RC1-20260101.120000-1").isSnapshotTimestamp)
+
+      // SNAPSHOT versions don't carry a timestamp
+      assert(!Version("SNAPSHOT").isSnapshotTimestamp)
+      assert(!Version("1.2.3-SNAPSHOT").isSnapshotTimestamp)
+      assert(!Version("0.1.0+3-70919203-SNAPSHOT").isSnapshotTimestamp)
+
+      // non-snapshots
+      assert(!Version("").isSnapshotTimestamp)
+      assert(!Version("1.2.3").isSnapshotTimestamp)
+      assert(!Version("1.2.3-RC1").isSnapshotTimestamp)
+
+      // malformed or non-matching timestamps
+      assert(!Version("1.2.3-20260101.120000").isSnapshotTimestamp)
+      assert(!Version("1.2.3-20260101.120000-").isSnapshotTimestamp)
+      assert(!Version("1.2.3-2026010.120000-1").isSnapshotTimestamp)
+      assert(!Version("1.2.3-20260101.12000-1").isSnapshotTimestamp)
+      assert(!Version("1.2.3.20260101.120000-1").isSnapshotTimestamp)
+      assert(!Version("1.2.3-20260101.120000-1-extra").isSnapshotTimestamp)
+      assert(!Version("1.2.3-20260101.120000-1a").isSnapshotTimestamp)
+      assert(!Version("1.2.3-20260101.120000-1-SNAPSHOT").isSnapshotTimestamp)
+    }
+
     // All the examples from
     // https://get-coursier.io/docs/other-version-handling.html#ordering
     test("orderingDocExamples") {
