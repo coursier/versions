@@ -80,8 +80,14 @@ case class Version(repr: String) extends Ordered[Version] {
    * `1.2.3-SNAPSHOT`) or carrying a Maven snapshot timestamp (e.g. `1.2.3-20260101.120000-1`).
    */
   def isSnapshot: Boolean =
-    repr.endsWith("SNAPSHOT") ||
-    (repr.length >= 17 && Version.snapshotTimestamp.pattern.matcher(repr).matches())
+    repr.endsWith("SNAPSHOT") || isSnapshotTimestamp
+
+  /**
+   * Whether this version carries a Maven snapshot timestamp, like `1.2.3-20260101.120000-1`, as
+   * the timestamped versions Maven deploys in place of `-SNAPSHOT` ones.
+   */
+  def isSnapshotTimestamp: Boolean =
+    repr.length >= 17 && Version.snapshotTimestamp.pattern.matcher(repr).matches()
 
   // SNAPSHOT versions, in any case, are unstable as snapshot isn't a release qualifier.
   lazy val isStable: Boolean =
