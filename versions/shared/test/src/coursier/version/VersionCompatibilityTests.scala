@@ -407,6 +407,27 @@ object VersionCompatibilityTests extends TestSuite {
           incompatible("1.2.3-RC1", "1.2.3-RC1+b")
           incompatible("1.2-RC1", "1.2.0-RC1")
         }
+        test("pre-release parts starting with a number") {
+          incompatible("1.2.3-0.foo", "1.3.0")
+          incompatible("1.2.3-0.foo", "1.2.3")
+          incompatible("1.2.3-1foo", "1.3.0")
+          incompatible("1.2.3-1-foo", "1.3.0")
+          compatible("1.2.3-0.foo", "1.2.3-0.foo")
+          // still releases: build metadata, and Maven-style build numbers
+          compatible("1.2.3+0.foo", "1.3.0")
+          compatible("1.2.3-1", "1.3.0")
+        }
+        test("markers anywhere in the version") {
+          // the whole version is looked at, whatever its length, and a '-' marks everything
+          // after it, even past later dots
+          incompatible("1.2.3.4.5.6-RC1", "1.3.0")
+          incompatible("1.2.3-1.2.3.4.foo", "1.3.0")
+          incompatible("1.2.3.4.5.SNAPSHOT", "1.3.0")
+          compatible("1.2.3.4.5.6", "1.3.0")
+          compatible("1.2.3-1.2.3.4", "1.3.0")
+          compatible("1.2.3-", "1.3.0")
+          compatible("1.2.3.4.5.Final", "1.3.0")
+        }
         test("come before their release") {
           // pre-releases of a later version are accepted, but not those of the wanted one
           compatible("1.2.3", "1.2.4-RC1")
@@ -443,6 +464,11 @@ object VersionCompatibilityTests extends TestSuite {
             minimumCompatible("1.2.0+b", "1")
             minimumCompatible("1.2.0-RC1", "1")
             minimumCompatible("1-RC1", "1-RC1")
+            // release qualifiers and build metadata don't make it past the significant part
+            minimumCompatible("0.Final", "0")
+            minimumCompatible("0+a", "0")
+            minimumCompatible("1.Final", "1")
+            minimumCompatible("1+a", "1")
           }
           {
             implicit val compat = VersionCompatibility.SemVerSpec
@@ -455,6 +481,10 @@ object VersionCompatibilityTests extends TestSuite {
             minimumCompatible("1", "1")
             minimumCompatible("1.0", "1.0")
             minimumCompatible("1.0-RC1", "1.0-RC1")
+            minimumCompatible("1.Final", "1")
+            minimumCompatible("1+a", "1")
+            minimumCompatible("1.2.Final", "1.2")
+            minimumCompatible("1.foo", "1.foo")
           }
         }
 
@@ -501,6 +531,35 @@ object VersionCompatibilityTests extends TestSuite {
       }
     }
 
+    test("strict") {
+
+      implicit val compat = VersionCompatibility.Strict
+
+      test("same version") {
+        compatible("1.2.3", "1.2.3")
+        compatible("1.2.3-RC1", "1.2.3-RC1")
+      }
+      test("other version") {
+        incompatible("1.2.3", "1.2.4")
+        incompatible("1.2.3", "1.2.3-RC1")
+        incompatible("1.2.3-RC1", "1.2.3")
+        incompatible("1.2.3-RC1", "1.2.3-RC2")
+        incompatible("1.2.3", "1.2.3-SNAPSHOT")
+        incompatible("1.2.3", "1.2.3.1")
+      }
+      test("equivalent spellings") {
+        // same as the [1.0] interval
+        compatible("1.0", "1.0.0")
+        compatible("1.0.0", "1.0")
+        compatible("1.0", "1.0.Final")
+        compatible("1.0", "1.0-ga")
+        compatible("1.2+foo", "1.2+bar")
+        compatible("1.0", "1.0+foo")
+        for (version <- Seq("1.0", "1.0.0", "1.0.Final", "1.0+foo", "1.0.1", "1.0-RC1"))
+          assert(compat.isCompatible("[1.0]", version) == compat.isCompatible("1.0", version))
+      }
+    }
+
     test("interval constraints") {
       val compatibilities = Seq(
         VersionCompatibility.EarlySemVer,
@@ -512,6 +571,50 @@ object VersionCompatibilityTests extends TestSuite {
         Predef.assert(compat.isCompatible("[1.0,2.0)", "1"))
         Predef.assert(!compat.isCompatible("[1.0,2.0)", "2.0"))
         Predef.assert(compat.isCompatible("[0.1,0.3)", "0.2"))
+      }
+    }
+
+    test("latest constraints") {
+      val compatibilities = Seq(
+        VersionCompatibility.EarlySemVer,
+        VersionCompatibility.SemVerSpec,
+        VersionCompatibility.PackVer,
+        VersionCompatibility.Strict,
+        VersionCompatibility.Default
+      )
+      def compatible(wanted: String, selected: String): Unit =
+        for (compat <- compatibilities) {
+          val compatible = compat.isCompatible(wanted, selected)
+          Predef.assert(compatible, s"Expected '$selected' to be compatible with '$wanted' per $compat")
+        }
+      def incompatible(wanted: String, selected: String): Unit =
+        for (compat <- compatibilities) {
+          val compatible = compat.isCompatible(wanted, selected)
+          Predef.assert(!compatible, s"Expected '$selected' not to be compatible with '$wanted' per $compat")
+        }
+
+      test("integration") {
+        for (wanted <- Seq("latest.integration", "LATEST")) {
+          compatible(wanted, "1.2.3")
+          compatible(wanted, "0.1.0")
+          compatible(wanted, "1.2.3-RC1")
+          compatible(wanted, "1.2.3-SNAPSHOT")
+        }
+      }
+      test("release") {
+        for (wanted <- Seq("latest.release", "RELEASE")) {
+          compatible(wanted, "1.2.3")
+          compatible(wanted, "0.1.0")
+          compatible(wanted, "1.2.3-RC1")
+          incompatible(wanted, "1.2.3-SNAPSHOT")
+        }
+      }
+      test("stable") {
+        compatible("latest.stable", "1.2.3")
+        compatible("latest.stable", "0.1.0")
+        compatible("latest.stable", "3.10.1.Final")
+        incompatible("latest.stable", "1.2.3-RC1")
+        incompatible("latest.stable", "1.2.3-SNAPSHOT")
       }
     }
 
@@ -544,6 +647,19 @@ object VersionCompatibilityTests extends TestSuite {
       test {
         incompatible("[1.1,1.2)", "1.2.3")
       }
+    }
+
+    test("empty constraint") {
+      // the empty constraint is compatible with no version, not even those below the empty
+      // version, like 0-SNAPSHOT
+      val compatibilities = Seq(
+        VersionCompatibility.Strict,
+        VersionCompatibility.EarlySemVer,
+        VersionCompatibility.SemVerSpec,
+        VersionCompatibility.PackVer
+      )
+      for (compat <- compatibilities; version <- Seq("0-SNAPSHOT", "0-alpha", "0.0.0-RC1", "0", "1.0"))
+        Predef.assert(!compat.isCompatible("", version), s"Expected '$version' not to be compatible with '' per $compat")
     }
   }
 

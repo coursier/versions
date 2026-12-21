@@ -63,7 +63,8 @@ val items = version.items
 ```
 
 Parsing is meant to be very loose, and tries to make sense of any input. The actual
-parsing happens when `items`, which is a `lazy val`, is called on `Version`.
+parsing happens lazily, the first time `items` is called on a `Version` (the
+result is then cached, in a thread-safe way).
 
 If you'd like to reject potentially invalid inputs, use `VersionParse.version`:
 ```scala mdoc
@@ -323,8 +324,9 @@ assert(semVerCheck2)
 assert(!semVerCheck3)
 ```
 
-`Strict` doesn't allow for any difference between two versions, but a version only has to be in
-the interval of an interval constraint, like `1.2+` here:
+`Strict` doesn't allow for any difference between two versions (other than in their spelling,
+like `1.0` and `1.0.0`), but a version only has to be in the interval of an interval constraint,
+like `1.2+` here:
 ```scala mdoc
 val strictCheck1 = VersionCompatibility.Strict.isCompatible("1.2.0", "1.2.4")
 val strictCheck2 = VersionCompatibility.Strict.isCompatible("1.2+", "1.2.4")
@@ -374,6 +376,10 @@ assert(scala.util.Try(VersionCompatibility("semver")).isFailure)
 - `Strict` and `SemVer`: behave like `Default` here. Their actual checks are done by coursier
 during resolution.
 
+`ConstraintReconciliation.SemVer` is unrelated to the deprecated `VersionCompatibility.SemVer`:
+it is not deprecated, there are no `EarlySemVer` / `SemVerSpec` reconciliations, and its
+compatibility rules are those of coursier, not those of a `VersionCompatibility`.
+
 ```scala mdoc
 val conflicting = Seq(VersionConstraint("[1.0,1.1)"), VersionConstraint("[1.2,1.3)"))
 val defaultReconciliation = ConstraintReconciliation.Default.reconcile(conflicting)
@@ -385,17 +391,21 @@ assert(defaultReconciliation.isEmpty)
 assert(relaxedReconciliation.map(_.asString) == Some("[1.2,1.3)"))
 ```
 
-Instances can be parsed from `default`, `relaxed`, `strict`, or `semver`, and can be derived from
-a [`VersionCompatibility`](#versioncompatibility). `Always` then corresponds to `Relaxed`, and
-all the others to `Default`.
+Instances can be parsed from `default`, `relaxed`, `strict`, or `semver` (unlike
+`VersionCompatibility("semver")`, which throws, `ConstraintReconciliation("semver")` returns
+`SemVer`), and can be derived from a [`VersionCompatibility`](#versioncompatibility). `Always`
+then corresponds to `Relaxed`, and all the others, including `EarlySemVer` and `SemVerSpec`,
+to `Default`.
 ```scala mdoc
 val parsedReconciliation = ConstraintReconciliation("relaxed")
+val semVerReconciliation = ConstraintReconciliation("semver")
 val alwaysReconciliation = ConstraintReconciliation(VersionCompatibility.Always)
 val earlySemVerReconciliation = ConstraintReconciliation(VersionCompatibility.EarlySemVer)
 ```
 
 ```scala mdoc:passthrough
 assert(parsedReconciliation == Some(ConstraintReconciliation.Relaxed))
+assert(semVerReconciliation == Some(ConstraintReconciliation.SemVer))
 assert(alwaysReconciliation == ConstraintReconciliation.Relaxed)
 assert(earlySemVerReconciliation == ConstraintReconciliation.Default)
 ```
